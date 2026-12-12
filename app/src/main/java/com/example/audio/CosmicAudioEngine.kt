@@ -16,10 +16,14 @@ enum class SoundEffect {
     COIN_COLLECT,
     POWERUP_ACTIVATE,
     LASER_SHOOT,
+    SPREAD_SHOOT,
     ENERGY_BLAST_SHOOT,
+    MISSILE_LAUNCH,
     ASTEROID_HIT,
     ASTEROID_DESTROY,
     SHIELD_DEFLECT,
+    BOSS_WARNING,
+    BOSS_DEFEAT,
     EXPLOSION,
     SHIP_UNLOCK
 }
@@ -34,7 +38,7 @@ interface AudioController {
 }
 
 /**
- * Procedural PCM synthesizer for futuristic background music, engine thrusters, lasers, and arcade SFX.
+ * Procedural PCM synthesizer for futuristic background music, engine thrusters, weapons, and boss SFX.
  */
 class CosmicAudioEngine : AudioController {
 
@@ -64,7 +68,7 @@ class CosmicAudioEngine : AudioController {
     private var running = true
 
     private val pendingTones = ConcurrentLinkedQueue<ActiveTone>()
-    private val activeTones = ArrayList<ActiveTone>(20)
+    private val activeTones = ArrayList<ActiveTone>(24)
     private val sfxLibrary: Map<SoundEffect, FloatArray> = SoundEffect.entries.associateWith {
         synthesizeSfx(it)
     }
@@ -128,7 +132,7 @@ class CosmicAudioEngine : AudioController {
 
                     while (true) {
                         val next = pendingTones.poll() ?: break
-                        if (activeTones.size < 20) {
+                        if (activeTones.size < 24) {
                             activeTones.add(next)
                         }
                     }
@@ -306,6 +310,18 @@ class CosmicAudioEngine : AudioController {
                 }
             }
 
+            SoundEffect.SPREAD_SHOOT -> {
+                val len = (SAMPLE_RATE * 0.13).toInt()
+                FloatArray(len) { i ->
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val p = i.toDouble() / len
+                    val env = exp(-t * 22.0)
+                    val freq = 1220.0 - 780.0 * p
+                    val pulse = sin(2.0 * PI * freq * t) + 0.4 * sin(2.0 * PI * (freq * 1.25) * t)
+                    (pulse * env * 0.22).toFloat()
+                }
+            }
+
             SoundEffect.ENERGY_BLAST_SHOOT -> {
                 val len = (SAMPLE_RATE * 0.18).toInt()
                 FloatArray(len) { i ->
@@ -315,6 +331,20 @@ class CosmicAudioEngine : AudioController {
                     val freq = 960.0 - 720.0 * p
                     val pulse = sin(2.0 * PI * freq * t) + 0.45 * sin(2.0 * PI * (freq * 0.5) * t)
                     (pulse * env * 0.28).toFloat()
+                }
+            }
+
+            SoundEffect.MISSILE_LAUNCH -> {
+                val len = (SAMPLE_RATE * 0.20).toInt()
+                var lp = 0f
+                FloatArray(len) { i ->
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val p = i.toDouble() / len
+                    val env = exp(-t * 11.0)
+                    val tone = sin(2.0 * PI * (340.0 + 480.0 * p) * t).toFloat()
+                    val noise = (Random.nextFloat() * 2f - 1f)
+                    lp = lp * 0.72f + noise * 0.28f
+                    ((tone * 0.45f + lp * 0.55f) * env.toFloat() * 0.28f)
                 }
             }
 
@@ -352,6 +382,30 @@ class CosmicAudioEngine : AudioController {
                     val noise = (Random.nextFloat() * 2f - 1f)
                     lp = lp * 0.72f + noise * 0.28f
                     ((sub * 0.55f + lp * 0.65f) * env.toFloat() * 0.36f)
+                }
+            }
+
+            SoundEffect.BOSS_WARNING -> {
+                val len = (SAMPLE_RATE * 0.45).toInt()
+                FloatArray(len) { i ->
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val pulse = if (((t * 6.0).toInt() % 2) == 0) 1.0 else 0.35
+                    val freq = 440.0 + 180.0 * sin(2.0 * PI * t * 4.0)
+                    (sin(2.0 * PI * freq * t) * pulse * 0.28).toFloat()
+                }
+            }
+
+            SoundEffect.BOSS_DEFEAT -> {
+                val len = (SAMPLE_RATE * 0.85).toInt()
+                var lp = 0f
+                FloatArray(len) { i ->
+                    val t = i.toDouble() / SAMPLE_RATE
+                    val env = exp(-t * 3.6)
+                    val sub = sin(2.0 * PI * (130.0 - 80.0 * (i.toDouble() / len)) * t).toFloat()
+                    val fanfare = if (t > 0.25) sin(2.0 * PI * 523.25 * t).toFloat() * 0.28f else 0f
+                    val noise = (Random.nextFloat() * 2f - 1f)
+                    lp = lp * 0.78f + noise * 0.22f
+                    ((sub * 0.55f + lp * 0.7f + fanfare) * env.toFloat() * 0.52f)
                 }
             }
 

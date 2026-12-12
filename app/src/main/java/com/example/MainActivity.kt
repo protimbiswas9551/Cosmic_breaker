@@ -25,8 +25,10 @@ import com.example.ui.screens.GameplayScreen
 import com.example.ui.screens.HighScoreScreen
 import com.example.ui.screens.HowToPlayScreen
 import com.example.ui.screens.MainMenuScreen
+import com.example.ui.screens.RewardsScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SpaceshipHangarScreen
+import com.example.ui.screens.WeaponArmoryScreen
 import com.example.ui.theme.CosmicBreakerTheme
 import com.example.ui.theme.SpaceVoidBlack
 
@@ -55,6 +57,7 @@ fun CosmicBreakerApp(viewModel: CosmicViewModel) {
     val currentScreen by viewModel.currentScreen.collectAsStateWithLifecycle()
     val world by viewModel.worldState.collectAsStateWithLifecycle()
     val records by viewModel.records.collectAsStateWithLifecycle()
+    val rewardCelebration by viewModel.rewardCelebration.collectAsStateWithLifecycle()
 
     val lifecycleOwner = LocalLifecycleOwner.current
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
@@ -98,6 +101,8 @@ fun CosmicBreakerApp(viewModel: CosmicViewModel) {
                     coins = records.coins,
                     onPlayNow = { viewModel.startMission() },
                     onSpaceships = { viewModel.navigateTo(ScreenRoute.SPACESHIP_HANGAR) },
+                    onWeapons = { viewModel.navigateTo(ScreenRoute.WEAPON_ARMORY) },
+                    onRewards = { viewModel.navigateTo(ScreenRoute.REWARDS) },
                     onHowToPlay = { viewModel.navigateTo(ScreenRoute.HOW_TO_PLAY) },
                     onSettings = { viewModel.navigateTo(ScreenRoute.SETTINGS) },
                     onHighScore = { viewModel.navigateTo(ScreenRoute.HIGH_SCORE) }
@@ -122,6 +127,29 @@ fun CosmicBreakerApp(viewModel: CosmicViewModel) {
                     records = records,
                     onSelectShip = viewModel::selectShip,
                     onUnlockShip = viewModel::unlockShip,
+                    onSelectSkin = viewModel::selectSkin,
+                    onUnlockSkin = viewModel::unlockSkin,
+                    onSelectTrail = viewModel::selectTrail,
+                    onUnlockTrail = viewModel::unlockTrail,
+                    onBack = { viewModel.navigateTo(ScreenRoute.MAIN_MENU) }
+                )
+
+                ScreenRoute.WEAPON_ARMORY -> WeaponArmoryScreen(
+                    world = world,
+                    records = records,
+                    onSelectWeapon = viewModel::selectWeapon,
+                    onUnlockOrUpgradeWeapon = viewModel::unlockOrUpgradeWeapon,
+                    onBack = { viewModel.navigateTo(ScreenRoute.MAIN_MENU) }
+                )
+
+                ScreenRoute.REWARDS -> RewardsScreen(
+                    world = world,
+                    records = records,
+                    currentDayEpoch = viewModel.currentDayEpoch(),
+                    rewardCelebration = rewardCelebration,
+                    onClaimDailyMission = viewModel::claimDailyMission,
+                    onClaimAchievement = viewModel::claimAchievement,
+                    onDismissCelebration = viewModel::dismissRewardCelebration,
                     onBack = { viewModel.navigateTo(ScreenRoute.MAIN_MENU) }
                 )
 

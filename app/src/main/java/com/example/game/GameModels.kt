@@ -6,6 +6,8 @@ enum class ScreenRoute {
     MAIN_MENU,
     GAMEPLAY,
     SPACESHIP_HANGAR,
+    WEAPON_ARMORY,
+    REWARDS,
     HOW_TO_PLAY,
     SETTINGS,
     HIGH_SCORE
@@ -27,6 +29,98 @@ enum class ShipId {
     ECLIPSE
 }
 
+enum class ShipSkin(val displayName: String, val priceCoins: Int, val primaryHex: Long, val accentHex: Long) {
+    CYBER_DEFAULT("Cyber Alloy", 0, 0xFF94A3B8, 0xFF00F0FF),
+    NEON_COBALT("Neon Cobalt", 150, 0xFF2563EB, 0xFF38BDF8),
+    SOLAR_GOLD("Solar Vanguard", 300, 0xFFD97706, 0xFFFFD147),
+    CRIMSON_VOID("Crimson Void", 450, 0xFF991B1B, 0xFFFF3B5C),
+    AURORA_PRISM("Aurora Prism", 650, 0xFF7C3AED, 0xFFE879F9)
+}
+
+enum class EngineTrail(val displayName: String, val priceCoins: Int) {
+    PLASMA_CYAN("Plasma Cyan", 0),
+    VIOLET_NEBULA("Violet Nebula", 120),
+    SOLAR_FLARE("Solar Flare", 240),
+    EMERALD_ION("Emerald Ion", 360),
+    HYPER_PRISM("Hyper Prism", 550)
+}
+
+enum class WeaponType(
+    val displayName: String,
+    val description: String,
+    val unlockPrice: Int,
+    val upgradeCosts: List<Int>, // [to Lv2, to Lv3]
+    val baseDamage: Float,
+    val cooldownFactor: Float
+) {
+    BASIC_LASER(
+        displayName = "BASIC LASER",
+        description = "Reliable rapid cyan laser bolts effective against all light targets.",
+        unlockPrice = 0,
+        upgradeCosts = listOf(120, 280),
+        baseDamage = 1.0f,
+        cooldownFactor = 1.0f
+    ),
+    DOUBLE_LASER(
+        displayName = "DOUBLE LASER",
+        description = "Twin synchronized wing beams doubling forward lane coverage.",
+        unlockPrice = 180,
+        upgradeCosts = listOf(180, 360),
+        baseDamage = 0.85f,
+        cooldownFactor = 1.0f
+    ),
+    TRIPLE_LASER(
+        displayName = "TRIPLE LASER",
+        description = "Three-beam tri-directional volley covering center and flanks.",
+        unlockPrice = 340,
+        upgradeCosts = listOf(220, 420),
+        baseDamage = 0.80f,
+        cooldownFactor = 1.06f
+    ),
+    SPREAD_SHOT(
+        displayName = "SPREAD SHOT",
+        description = "Five-bolt wide plasma fan built to clear dense asteroid clusters.",
+        unlockPrice = 520,
+        upgradeCosts = listOf(260, 480),
+        baseDamage = 0.68f,
+        cooldownFactor = 1.15f
+    ),
+    PLASMA_CANNON(
+        displayName = "PLASMA CANNON",
+        description = "Heavy high-energy orb bolts delivering massive armor-piercing blasts.",
+        unlockPrice = 750,
+        upgradeCosts = listOf(320, 560),
+        baseDamage = 2.45f,
+        cooldownFactor = 1.32f
+    ),
+    MISSILE_LAUNCHER(
+        displayName = "MISSILE LAUNCHER",
+        description = "Fires smart homing missiles that lock onto nearby asteroids and bosses.",
+        unlockPrice = 980,
+        upgradeCosts = listOf(380, 640),
+        baseDamage = 2.15f,
+        cooldownFactor = 1.45f
+    );
+
+    fun damageMultiplierForLevel(level: Int): Float = when (level.coerceIn(1, 3)) {
+        1 -> 1.0f
+        2 -> 1.35f
+        else -> 1.75f
+    }
+
+    fun fireRateMultiplierForLevel(level: Int): Float = when (level.coerceIn(1, 3)) {
+        1 -> 1.0f
+        2 -> 0.85f // 15% faster cooldown
+        else -> 0.72f // 28% faster cooldown
+    }
+
+    fun upgradeCostForNextLevel(currentLevel: Int): Int? = when (currentLevel) {
+        1 -> upgradeCosts[0]
+        2 -> upgradeCosts[1]
+        else -> null
+    }
+}
+
 data class SpaceshipSpec(
     val id: ShipId,
     val name: String,
@@ -40,10 +134,10 @@ data class SpaceshipSpec(
     val hitRadiusW: Float,
     val specialTitle: String,
     val specialDescription: String,
-    val speedRating: Float,      // 0..1 for UI bars
-    val healthRating: Float,     // 0..1 for UI bars
-    val fireRateRating: Float,   // 0..1 for UI bars
-    val damageRating: Float      // 0..1 for UI bars
+    val speedRating: Float,
+    val healthRating: Float,
+    val fireRateRating: Float,
+    val damageRating: Float
 )
 
 object ShipCatalog {
@@ -110,7 +204,7 @@ object ShipCatalog {
             priceCoins = 700,
             speedMultiplier = 1.08f,
             maxLives = 3,
-            fireCooldownSec = 0.18f,
+            fireCooldownSec = 0.19f,
             laserDamage = 0.85f,
             hitRadiusW = 0.039f,
             specialTitle = "Twin Capacitor",
@@ -159,10 +253,69 @@ object ShipCatalog {
     )
 
     fun byId(id: ShipId): SpaceshipSpec = ships.firstOrNull { it.id == id } ?: ships.first()
-
-    fun byName(raw: String): SpaceshipSpec =
-        ships.firstOrNull { it.id.name == raw } ?: ships.first()
 }
+
+enum class BossKind(
+    val displayName: String,
+    val subtitle: String,
+    val baseHp: Float,
+    val rewardCoins: Int,
+    val rewardScore: Int
+) {
+    IRON_DREADNOUGHT("IRON DREADNOUGHT", "Armored Warship", 46f, 45, 350),
+    VOID_SENTINEL("VOID SENTINEL", "Alien Tripod Mech", 76f, 65, 550),
+    CRIMSON_LEVIATHAN("CRIMSON LEVIATHAN", "Magma Siege Cruiser", 110f, 85, 800),
+    CHRONO_VORTEX("CHRONO VORTEX", "Cosmic Matrix Core", 148f, 110, 1100),
+    OMEGA_OBLITERATOR("OMEGA OBLITERATOR", "Quantum Titan Flagship", 195f, 150, 1500)
+}
+
+data class BossEntity(
+    val id: Long,
+    val kind: BossKind,
+    val x: Float,
+    val y: Float,
+    val targetY: Float,
+    val vx: Float,
+    val radiusW: Float,
+    val hp: Float,
+    val maxHp: Float,
+    val phase: Int, // 1 or 2
+    val attackTimerSec: Float,
+    val attackPatternIndex: Int,
+    val hitFlashSec: Float,
+    val ageSec: Float
+) {
+    val hpFraction: Float get() = (hp / maxHp).coerceIn(0f, 1f)
+    val hpPercent: Int get() = ((hpFraction * 100f).toInt()).coerceIn(0, 100)
+}
+
+enum class EnemyProjectileKind {
+    PLASMA_ORB,
+    HOMING_MISSILE,
+    LASER_BEAM
+}
+
+data class EnemyProjectile(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val radiusW: Float,
+    val kind: EnemyProjectileKind,
+    val lifeSec: Float,
+    val homingDurationSec: Float = 0f
+)
+
+data class BossWarning(
+    val id: Long,
+    val x: Float,
+    val widthW: Float,
+    val label: String,
+    val remainingSec: Float,
+    val maxSec: Float,
+    val attackType: EnemyProjectileKind
+)
 
 enum class AsteroidKind {
     SMALL_FAST,
@@ -183,12 +336,6 @@ enum class PowerUpKind(val durationSec: Float, val label: String) {
     DOUBLE_SCORE(10f, "2X SCORE")
 }
 
-enum class WeaponUpgradeKind(val durationSec: Float, val label: String) {
-    DOUBLE_LASER(10f, "DOUBLE LASER"),
-    SPREAD_SHOT(9f, "SPREAD SHOT"),
-    ENERGY_BLAST(8f, "ENERGY BLAST")
-}
-
 data class LaserBolt(
     val id: Long,
     val x: Float,
@@ -197,8 +344,11 @@ data class LaserBolt(
     val vy: Float,
     val damage: Float,
     val radiusW: Float,
-    val isEnergyBlast: Boolean,
-    val shipId: ShipId
+    val weaponType: WeaponType,
+    val weaponLevel: Int,
+    val isHoming: Boolean,
+    val shipId: ShipId,
+    val lifeSec: Float = 3.0f
 )
 
 data class StarParticle(
@@ -279,7 +429,7 @@ data class WeaponUpgradeItem(
     val y: Float,
     val vy: Float,
     val radiusW: Float,
-    val kind: WeaponUpgradeKind,
+    val weaponType: WeaponType,
     val pulsePhase: Float
 )
 
@@ -303,6 +453,7 @@ enum class ParticleColor {
     RED,
     ROCK_GREY,
     MAGENTA,
+    EMERALD,
     WHITE
 }
 
@@ -320,18 +471,51 @@ data class ActivePowerUps(
     val shieldRemainingSec: Float = 0f,
     val magnetRemainingSec: Float = 0f,
     val doubleScoreRemainingSec: Float = 0f,
-    val activeWeapon: WeaponUpgradeKind? = null,
-    val weaponRemainingSec: Float = 0f
+    val temporaryWeapon: WeaponType? = null,
+    val temporaryWeaponRemainingSec: Float = 0f
 ) {
     val isShieldActive: Boolean get() = shieldRemainingSec > 0f
     val isMagnetActive: Boolean get() = magnetRemainingSec > 0f
     val isDoubleScoreActive: Boolean get() = doubleScoreRemainingSec > 0f
-    val isWeaponUpgraded: Boolean get() = activeWeapon != null && weaponRemainingSec > 0f
+    val isTemporaryWeaponActive: Boolean get() = temporaryWeapon != null && temporaryWeaponRemainingSec > 0f
+}
+
+data class DailyMissionSpec(
+    val id: String,
+    val title: String,
+    val target: Int,
+    val rewardCoins: Int
+)
+
+object MissionCatalog {
+    val dailyMissions = listOf(
+        DailyMissionSpec("daily_asteroids", "Shatter 25 Asteroids", 25, 50),
+        DailyMissionSpec("daily_stars", "Collect 25 Golden Stars", 25, 45),
+        DailyMissionSpec("daily_boss", "Defeat 1 Sector Boss", 1, 80)
+    )
+}
+
+enum class AchievementId(
+    val title: String,
+    val description: String,
+    val target: Int,
+    val rewardCoins: Int
+) {
+    FIRST_BLOOD("Asteroid Hunter", "Destroy 15 asteroids in combat", 15, 35),
+    BOSS_SLAYER("Boss Breaker", "Defeat your first Sector Boss", 1, 75),
+    STAR_COLLECTOR("Star Gatherer", "Collect 80 golden stars", 80, 60),
+    SURVIVOR_60("Deep Space Survivor", "Survive 60 seconds in a single run", 60, 70),
+    FLEET_CAPTAIN("Fleet Captain", "Unlock 3 different spaceships", 3, 100),
+    MAX_ARMORY("Master Gunner", "Upgrade any weapon to Level 3", 1, 90)
 }
 
 data class GameWorldState(
     val phase: GamePhase = GamePhase.IDLE,
     val selectedShip: SpaceshipSpec = ShipCatalog.ships.first(),
+    val selectedSkin: ShipSkin = ShipSkin.CYBER_DEFAULT,
+    val selectedTrail: EngineTrail = EngineTrail.PLASMA_CYAN,
+    val equippedWeapon: WeaponType = WeaponType.BASIC_LASER,
+    val weaponLevels: Map<WeaponType, Int> = mapOf(WeaponType.BASIC_LASER to 1),
     val shipX: Float = 0.5f,
     val shipY: Float = 0.84f,
     val shipBankAngleDeg: Float = 0f,
@@ -345,10 +529,17 @@ data class GameWorldState(
     val starsCollected: Int = 0,
     val coinsEarnedThisRun: Int = 0,
     val asteroidsDestroyed: Int = 0,
+    val bossesDefeatedThisRun: Int = 0,
+    val campaignLevel: Int = 1,
     val survivalTimeSec: Float = 0f,
     val difficultyLevel: Int = 1,
     val activePowerUps: ActivePowerUps = ActivePowerUps(),
     val isNewHighScore: Boolean = false,
+    val activeBoss: BossEntity? = null,
+    val bossAnnouncementText: String? = null,
+    val bossAnnouncementSec: Float = 0f,
+    val enemyProjectiles: List<EnemyProjectile> = emptyList(),
+    val bossWarnings: List<BossWarning> = emptyList(),
     val lasers: List<LaserBolt> = emptyList(),
     val asteroids: List<Asteroid> = emptyList(),
     val collectibles: List<Collectible> = emptyList(),
@@ -361,6 +552,23 @@ data class GameWorldState(
     val planets: List<DistantPlanet> = emptyList(),
     val totalTimeSec: Float = 0f
 ) {
+    val activeWeaponType: WeaponType
+        get() = activePowerUps.temporaryWeapon?.takeIf { activePowerUps.isTemporaryWeaponActive }
+            ?: equippedWeapon
+
+    val activeWeaponLevel: Int
+        get() {
+            val w = activeWeaponType
+            val ownedLv = weaponLevels[w] ?: 1
+            return if (activePowerUps.isTemporaryWeaponActive && w == equippedWeapon) {
+                (ownedLv + 1).coerceAtMost(3)
+            } else if (activePowerUps.isTemporaryWeaponActive) {
+                maxOf(ownedLv, 1)
+            } else {
+                ownedLv
+            }
+        }
+
     companion object {
         const val TWO_PI = (2.0 * PI).toFloat()
     }

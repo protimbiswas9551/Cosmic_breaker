@@ -4,6 +4,8 @@
     <string name="game_tagline">BREAK THROUGH. SURVIVE BEYOND.</string>
     <string name="menu_play_now">PLAY NOW</string>
     <string name="menu_spaceships">SPACESHIPS</string>
+    <string name="menu_weapons">WEAPONS</string>
+    <string name="menu_rewards">REWARDS</string>
     <string name="menu_how_to_play">HOW TO PLAY</string>
     <string name="menu_settings">SETTINGS</string>
     <string name="menu_high_score">HIGH SCORE</string>
@@ -23,6 +25,7 @@
     <string name="game_over_highest_score">HIGHEST SCORE</string>
     <string name="game_over_stars_collected">STARS COLLECTED</string>
     <string name="game_over_coins_earned">COINS EARNED</string>
+    <string name="game_over_bosses_defeated">BOSSES DEFEATED</string>
     <string name="game_over_survival_time">SURVIVAL TIME</string>
     <string name="game_over_play_again">PLAY AGAIN</string>
     <string name="game_over_main_menu">MAIN MENU</string>
@@ -31,9 +34,9 @@
     <string name="settings_music_label">BACKGROUND MUSIC</string>
     <string name="settings_music_desc">Futuristic synthwave soundtrack</string>
     <string name="settings_sfx_label">SOUND EFFECTS</string>
-    <string name="settings_sfx_desc">Lasers, thrusters, chimes &amp; impacts</string>
+    <string name="settings_sfx_desc">Lasers, bosses, thrusters &amp; impacts</string>
     <string name="settings_autoshoot_label">AUTO-SHOOT</string>
-    <string name="settings_autoshoot_desc">Fire lasers automatically during flight</string>
+    <string name="settings_autoshoot_desc">Fire equipped weapon automatically</string>
     <string name="settings_reset_scores">RESET FLIGHT RECORDS</string>
     <string name="settings_reset_confirm">Records cleared</string>
     <string name="high_score_title">HALL OF SURVIVORS</string>
@@ -51,5 +54,12 @@
     <string name="hangar_fire_rate">FIRE RATE</string>
     <string name="hangar_damage">LASER POWER</string>
     <string name="hangar_special">SPECIAL ABILITY</string>
+    <string name="armory_title">WEAPON ARMORY</string>
+    <string name="armory_upgrade">UPGRADE</string>
+    <string name="armory_max_level">MAX LEVEL</string>
+    <string name="rewards_title">REWARDS CENTER</string>
+    <string name="rewards_claim">CLAIM</string>
+    <string name="rewards_claimed">CLAIMED</string>
     <string name="back_button_desc">Navigate back</string>
+    <string name="close_button_desc">Dismiss reward banner</string>
 </resources>

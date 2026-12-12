@@ -1,7 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -22,7 +27,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,19 +57,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.game.BossEntity
 import com.example.game.PowerUpKind
-import com.example.game.WeaponUpgradeKind
+import com.example.game.WeaponType
 import com.example.ui.theme.CosmicIndigo
 import com.example.ui.theme.CosmicPurple
 import com.example.ui.theme.CrystalBlue
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ElectricBlue
+import com.example.ui.theme.ExplosionOrange
 import com.example.ui.theme.MagnetMagenta
 import com.example.ui.theme.NebulaSurface
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ShieldCyan
 import com.example.ui.theme.StarGold
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarningRed
 import java.util.Locale
 
 @Composable
@@ -211,19 +222,23 @@ fun PowerUpTimerPill(
 
 @Composable
 fun WeaponTimerPill(
-    kind: WeaponUpgradeKind,
+    weaponType: WeaponType,
+    level: Int,
     remainingSec: Float,
     modifier: Modifier = Modifier
 ) {
-    val accent = when (kind) {
-        WeaponUpgradeKind.DOUBLE_LASER -> NeonCyan
-        WeaponUpgradeKind.SPREAD_SHOT -> CrystalBlue
-        WeaponUpgradeKind.ENERGY_BLAST -> ElectricBlue
+    val accent = when (weaponType) {
+        WeaponType.BASIC_LASER -> NeonCyan
+        WeaponType.DOUBLE_LASER -> NeonCyan
+        WeaponType.TRIPLE_LASER -> MagnetMagenta
+        WeaponType.SPREAD_SHOT -> CrystalBlue
+        WeaponType.PLASMA_CANNON -> ElectricBlue
+        WeaponType.MISSILE_LAUNCHER -> ExplosionOrange
     }
     TimerPillInternal(
-        label = kind.label,
+        label = "${weaponType.displayName} LV.$level",
         remainingSec = remainingSec,
-        maxDurationSec = kind.durationSec,
+        maxDurationSec = 10f,
         accent = accent,
         modifier = modifier
     )
@@ -269,7 +284,7 @@ private fun TimerPillInternal(
             Spacer(modifier = Modifier.height(3.dp))
             Box(
                 modifier = Modifier
-                    .width(72.dp)
+                    .width(84.dp)
                     .height(3.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(Color.White.copy(alpha = 0.12f))
@@ -280,6 +295,130 @@ private fun TimerPillInternal(
                         .height(3.dp)
                         .background(accent)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+fun BossHealthBarOverlay(
+    boss: BossEntity,
+    campaignLevel: Int,
+    modifier: Modifier = Modifier
+) {
+    val barColor = if (boss.phase >= 2) WarningRed else ExplosionOrange
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("boss_health_bar"),
+        shape = RoundedCornerShape(14.dp),
+        color = DeepNavy.copy(alpha = 0.88f),
+        border = BorderStroke(1.5.dp, barColor.copy(alpha = 0.85f))
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = Icons.Default.Warning,
+                        contentDescription = null,
+                        tint = barColor,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column {
+                        Text(
+                            text = boss.kind.displayName,
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                            color = TextPrimary
+                        )
+                        Text(
+                            text = "SECTOR $campaignLevel • PHASE ${if (boss.phase >= 2) "II (OVERDRIVE)" else "I"}",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = if (boss.phase >= 2) WarningRed else TextSecondary
+                        )
+                    }
+                }
+                Text(
+                    text = "${boss.hpPercent}%",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = barColor
+                )
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(9.dp)
+                    .clip(RoundedCornerShape(5.dp))
+                    .background(Color.White.copy(alpha = 0.12f))
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(boss.hpFraction)
+                        .height(9.dp)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(barColor, StarGold)
+                            )
+                        )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun RewardCelebrationBanner(
+    message: String?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = message != null,
+        enter = fadeIn() + slideInVertically { -it },
+        exit = fadeOut() + slideOutVertically { -it },
+        modifier = modifier
+    ) {
+        if (message != null) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = NebulaSurface.copy(alpha = 0.96f),
+                border = BorderStroke(1.5.dp, StarGold)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MonetizationOn,
+                        contentDescription = null,
+                        tint = StarGold,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = message,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = StarGold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.close_button_desc),
+                            tint = TextSecondary
+                        )
+                    }
+                }
             }
         }
     }

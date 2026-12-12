@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -16,8 +17,14 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.nativeCanvas
 import com.example.game.Asteroid
 import com.example.game.AsteroidKind
+import com.example.game.BossEntity
+import com.example.game.BossKind
+import com.example.game.BossWarning
 import com.example.game.Collectible
 import com.example.game.CollectibleKind
+import com.example.game.EnemyProjectile
+import com.example.game.EnemyProjectileKind
+import com.example.game.EngineTrail
 import com.example.game.FloatingScoreText
 import com.example.game.FxParticle
 import com.example.game.GameWorldState
@@ -26,8 +33,9 @@ import com.example.game.ParticleColor
 import com.example.game.PowerUpItem
 import com.example.game.PowerUpKind
 import com.example.game.ShipId
+import com.example.game.ShipSkin
+import com.example.game.WeaponType
 import com.example.game.WeaponUpgradeItem
-import com.example.game.WeaponUpgradeKind
 import com.example.ui.theme.CosmicIndigo
 import com.example.ui.theme.CosmicPurple
 import com.example.ui.theme.CrystalBlue
@@ -43,8 +51,12 @@ import com.example.ui.theme.StarGold
 import com.example.ui.theme.StarGoldBright
 import com.example.ui.theme.WarningRed
 import kotlin.math.PI
+import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
+
+private val EmeraldGlow = Color(0xFF10B981)
+private val EmeraldBright = Color(0xFF34D399)
 
 fun DrawScope.drawCosmicBackground(world: GameWorldState) {
     val w = size.width
@@ -161,6 +173,49 @@ fun DrawScope.drawCosmicBackground(world: GameWorldState) {
     }
 }
 
+private data class ShipVisualPalette(
+    val hullLight: Color,
+    val hullDark: Color,
+    val trimAccent: Color,
+    val flameColors: List<Color>
+)
+
+private fun resolvePalette(shipId: ShipId, skin: ShipSkin, trail: EngineTrail): ShipVisualPalette {
+    val flameColors = when (trail) {
+        EngineTrail.PLASMA_CYAN -> listOf(Color.White, NeonCyan, ElectricBlue.copy(alpha = 0.22f))
+        EngineTrail.VIOLET_NEBULA -> listOf(Color.White, MagnetMagenta, CosmicPurple.copy(alpha = 0.22f))
+        EngineTrail.SOLAR_FLARE -> listOf(Color.White, StarGoldBright, ExplosionOrange.copy(alpha = 0.22f))
+        EngineTrail.EMERALD_ION -> listOf(Color.White, EmeraldBright, EmeraldGlow.copy(alpha = 0.22f))
+        EngineTrail.HYPER_PRISM -> listOf(Color.White, NeonCyan, MagnetMagenta.copy(alpha = 0.28f))
+    }
+
+    if (skin == ShipSkin.CYBER_DEFAULT) {
+        return when (shipId) {
+            ShipId.NOVA -> ShipVisualPalette(Color(0xFFCBD5E1), Color(0xFF334155), NeonCyan, flameColors)
+            ShipId.PHANTOM -> ShipVisualPalette(Color(0xFF312E81), Color(0xFF0F172A), MagnetMagenta, flameColors)
+            ShipId.TITAN -> ShipVisualPalette(Color(0xFF94A3B8), Color(0xFF1E293B), ElectricBlue, flameColors)
+            ShipId.VORTEX -> ShipVisualPalette(Color(0xFF93C5FD), Color(0xFF1E3A8A), NeonCyan, flameColors)
+            ShipId.PULSAR -> ShipVisualPalette(Color(0xFFCBD5E1), Color(0xFF0F172A), CosmicPurple, flameColors)
+            ShipId.ECLIPSE -> ShipVisualPalette(Color(0xFF334155), Color(0xFF090D16), StarGold, flameColors)
+        }
+    }
+
+    val primary = Color(skin.primaryHex)
+    val accent = Color(skin.accentHex)
+    val dark = Color(
+        red = primary.red * 0.34f,
+        green = primary.green * 0.34f,
+        blue = primary.blue * 0.42f,
+        alpha = 1f
+    )
+    return ShipVisualPalette(
+        hullLight = primary,
+        hullDark = dark,
+        trimAccent = accent,
+        flameColors = flameColors
+    )
+}
+
 fun DrawScope.drawSpaceship(
     cx: Float,
     cy: Float,
@@ -168,6 +223,8 @@ fun DrawScope.drawSpaceship(
     bankAngleDeg: Float,
     timeSec: Float,
     shipId: ShipId = ShipId.NOVA,
+    skin: ShipSkin = ShipSkin.CYBER_DEFAULT,
+    trail: EngineTrail = EngineTrail.PLASMA_CYAN,
     shieldRemainingSec: Float = 0f,
     magnetRemainingSec: Float = 0f,
     doubleScoreRemainingSec: Float = 0f,
@@ -176,6 +233,8 @@ fun DrawScope.drawSpaceship(
     if (invulnerableSec > 0f && ((invulnerableSec * 14f).toInt() % 2 == 0)) {
         return
     }
+
+    val palette = resolvePalette(shipId, skin, trail)
 
     if (magnetRemainingSec > 0f) {
         val p1 = (timeSec * 1.6f) % 1f
@@ -203,22 +262,13 @@ fun DrawScope.drawSpaceship(
         )
     }
 
-    val auraColor = when (shipId) {
-        ShipId.NOVA -> NeonCyan
-        ShipId.PHANTOM -> MagnetMagenta
-        ShipId.TITAN -> ElectricBlue
-        ShipId.VORTEX -> CrystalBlue
-        ShipId.PULSAR -> NeonCyan
-        ShipId.ECLIPSE -> StarGold
-    }
-
     drawCircle(
         brush = Brush.radialGradient(
-            colors = listOf(auraColor.copy(alpha = 0.26f), ElectricBlue.copy(alpha = 0.10f), Color.Transparent),
+            colors = listOf(palette.trimAccent.copy(alpha = 0.26f), palette.flameColors[1].copy(alpha = 0.10f), Color.Transparent),
             center = Offset(cx, cy),
-            radius = shipScalePx * 1.8f
+            radius = shipScalePx * 1.85f
         ),
-        radius = shipScalePx * 1.8f,
+        radius = shipScalePx * 1.85f,
         center = Offset(cx, cy)
     )
 
@@ -227,12 +277,12 @@ fun DrawScope.drawSpaceship(
         val flicker = 0.82f + 0.28f * sin(timeSec * 42f)
 
         when (shipId) {
-            ShipId.NOVA -> drawNovaHull(cx, cy, s, flicker)
-            ShipId.PHANTOM -> drawPhantomHull(cx, cy, s, flicker)
-            ShipId.TITAN -> drawTitanHull(cx, cy, s, flicker)
-            ShipId.VORTEX -> drawVortexHull(cx, cy, s, flicker)
-            ShipId.PULSAR -> drawPulsarHull(cx, cy, s, flicker)
-            ShipId.ECLIPSE -> drawEclipseHull(cx, cy, s, flicker)
+            ShipId.NOVA -> drawNovaHull(cx, cy, s, flicker, palette)
+            ShipId.PHANTOM -> drawPhantomHull(cx, cy, s, flicker, palette)
+            ShipId.TITAN -> drawTitanHull(cx, cy, s, flicker, palette)
+            ShipId.VORTEX -> drawVortexHull(cx, cy, s, flicker, palette)
+            ShipId.PULSAR -> drawPulsarHull(cx, cy, s, flicker, palette)
+            ShipId.ECLIPSE -> drawEclipseHull(cx, cy, s, flicker, palette)
         }
     }
 
@@ -265,7 +315,7 @@ fun DrawScope.drawSpaceship(
     }
 }
 
-private fun DrawScope.drawNovaHull(cx: Float, cy: Float, s: Float, flicker: Float) {
+private fun DrawScope.drawNovaHull(cx: Float, cy: Float, s: Float, flicker: Float, p: ShipVisualPalette) {
     val flamePath = Path().apply {
         moveTo(cx - s * 0.19f, cy + s * 0.62f)
         lineTo(cx, cy + s * (1.24f + 0.34f * flicker))
@@ -275,7 +325,7 @@ private fun DrawScope.drawNovaHull(cx: Float, cy: Float, s: Float, flicker: Floa
     drawPath(
         path = flamePath,
         brush = Brush.verticalGradient(
-            colors = listOf(Color.White, NeonCyan, ElectricBlue.copy(alpha = 0.2f)),
+            colors = p.flameColors,
             startY = cy + s * 0.6f,
             endY = cy + s * 1.55f
         )
@@ -287,7 +337,7 @@ private fun DrawScope.drawNovaHull(cx: Float, cy: Float, s: Float, flicker: Floa
             lineTo(cx + side * s * 0.54f, cy + s * 0.56f)
             close()
         }
-        drawPath(sideFlame, color = NeonCyan.copy(alpha = 0.85f))
+        drawPath(sideFlame, color = p.flameColors[1].copy(alpha = 0.85f))
     }
 
     for (side in listOf(-1f, 1f)) {
@@ -301,11 +351,11 @@ private fun DrawScope.drawNovaHull(cx: Float, cy: Float, s: Float, flicker: Floa
         drawPath(
             wing,
             brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF334155), Color(0xFF1E293B), ElectricBlue.copy(alpha = 0.75f))
+                colors = listOf(p.hullDark, Color(0xFF0F172A), p.trimAccent.copy(alpha = 0.55f))
             )
         )
         drawLine(
-            color = NeonCyan,
+            color = p.trimAccent,
             start = Offset(cx + side * s * 0.94f, cy + s * 0.48f),
             end = Offset(cx + side * s * 0.24f, cy - s * 0.15f),
             strokeWidth = (s * 0.055f).coerceAtLeast(2f),
@@ -324,12 +374,12 @@ private fun DrawScope.drawNovaHull(cx: Float, cy: Float, s: Float, flicker: Floa
     drawPath(
         path = hull,
         brush = Brush.horizontalGradient(
-            colors = listOf(Color(0xFF475569), Color(0xFFCBD5E1), Color(0xFF334155)),
+            colors = listOf(p.hullDark, p.hullLight, p.hullDark),
             startX = cx - s * 0.35f,
             endX = cx + s * 0.35f
         )
     )
-    drawPath(hull, color = ElectricBlue.copy(alpha = 0.85f), style = Stroke(width = (s * 0.045f).coerceAtLeast(1.8f)))
+    drawPath(hull, color = p.trimAccent.copy(alpha = 0.88f), style = Stroke(width = (s * 0.045f).coerceAtLeast(1.8f)))
 
     val cockpit = Path().apply {
         moveTo(cx, cy - s * 0.56f)
@@ -338,21 +388,17 @@ private fun DrawScope.drawNovaHull(cx: Float, cy: Float, s: Float, flicker: Floa
         lineTo(cx - s * 0.15f, cy - s * 0.12f)
         close()
     }
-    drawPath(cockpit, brush = Brush.verticalGradient(listOf(Color.White, NeonCyan, ElectricBlue)))
+    drawPath(cockpit, brush = Brush.verticalGradient(listOf(Color.White, p.trimAccent, ElectricBlue)))
 }
 
-private fun DrawScope.drawPhantomHull(cx: Float, cy: Float, s: Float, flicker: Float) {
-    // Needle stealth delta wing with magenta-violet plasma exhaust
+private fun DrawScope.drawPhantomHull(cx: Float, cy: Float, s: Float, flicker: Float, p: ShipVisualPalette) {
     val flame = Path().apply {
         moveTo(cx - s * 0.14f, cy + s * 0.64f)
         lineTo(cx, cy + s * (1.28f + 0.36f * flicker))
         lineTo(cx + s * 0.14f, cy + s * 0.64f)
         close()
     }
-    drawPath(
-        flame,
-        brush = Brush.verticalGradient(listOf(Color.White, MagnetMagenta, CosmicPurple.copy(alpha = 0.2f)))
-    )
+    drawPath(flame, brush = Brush.verticalGradient(p.flameColors))
 
     val delta = Path().apply {
         moveTo(cx, cy - s * 1.12f)
@@ -364,13 +410,9 @@ private fun DrawScope.drawPhantomHull(cx: Float, cy: Float, s: Float, flicker: F
         lineTo(cx - s * 0.92f, cy + s * 0.58f)
         close()
     }
-    drawPath(
-        delta,
-        brush = Brush.verticalGradient(listOf(Color(0xFF312E81), Color(0xFF0F172A), Color(0xFF1E1B4B)))
-    )
-    drawPath(delta, color = MagnetMagenta.copy(alpha = 0.9f), style = Stroke(width = (s * 0.05f).coerceAtLeast(2f)))
+    drawPath(delta, brush = Brush.verticalGradient(listOf(p.hullLight, p.hullDark, Color(0xFF090D16))))
+    drawPath(delta, color = p.trimAccent.copy(alpha = 0.92f), style = Stroke(width = (s * 0.05f).coerceAtLeast(2f)))
 
-    // Neon wing stripes
     for (side in listOf(-1f, 1f)) {
         drawLine(
             color = NeonCyan,
@@ -388,11 +430,10 @@ private fun DrawScope.drawPhantomHull(cx: Float, cy: Float, s: Float, flicker: F
         lineTo(cx - s * 0.11f, cy - s * 0.10f)
         close()
     }
-    drawPath(canopy, brush = Brush.verticalGradient(listOf(Color.White, MagnetMagenta, CosmicPurple)))
+    drawPath(canopy, brush = Brush.verticalGradient(listOf(Color.White, p.trimAccent, CosmicPurple)))
 }
 
-private fun DrawScope.drawTitanHull(cx: Float, cy: Float, s: Float, flicker: Float) {
-    // Heavy twin-engine dreadnought
+private fun DrawScope.drawTitanHull(cx: Float, cy: Float, s: Float, flicker: Float, p: ShipVisualPalette) {
     for (side in listOf(-1f, 1f)) {
         val flame = Path().apply {
             moveTo(cx + side * s * 0.42f - s * 0.14f, cy + s * 0.68f)
@@ -400,10 +441,9 @@ private fun DrawScope.drawTitanHull(cx: Float, cy: Float, s: Float, flicker: Flo
             lineTo(cx + side * s * 0.42f + s * 0.14f, cy + s * 0.68f)
             close()
         }
-        drawPath(flame, brush = Brush.verticalGradient(listOf(Color.White, ElectricBlue, NeonCyan.copy(alpha = 0.2f))))
+        drawPath(flame, brush = Brush.verticalGradient(p.flameColors))
     }
 
-    // Broad armored wings
     val wings = Path().apply {
         moveTo(cx, cy - s * 0.65f)
         lineTo(cx + s * 0.98f, cy + s * 0.15f)
@@ -412,13 +452,9 @@ private fun DrawScope.drawTitanHull(cx: Float, cy: Float, s: Float, flicker: Flo
         lineTo(cx - s * 0.98f, cy + s * 0.15f)
         close()
     }
-    drawPath(
-        wings,
-        brush = Brush.horizontalGradient(listOf(Color(0xFF1E293B), Color(0xFF64748B), Color(0xFF1E293B)))
-    )
-    drawPath(wings, color = ElectricBlue, style = Stroke(width = (s * 0.055f).coerceAtLeast(2.2f)))
+    drawPath(wings, brush = Brush.horizontalGradient(listOf(p.hullDark, p.hullLight, p.hullDark)))
+    drawPath(wings, color = p.trimAccent, style = Stroke(width = (s * 0.055f).coerceAtLeast(2.2f)))
 
-    // Forward armored twin prongs
     for (side in listOf(-1f, 1f)) {
         val prong = Path().apply {
             moveTo(cx + side * s * 0.18f, cy - s * 0.96f)
@@ -427,21 +463,19 @@ private fun DrawScope.drawTitanHull(cx: Float, cy: Float, s: Float, flicker: Flo
             lineTo(cx + side * s * 0.14f, cy + s * 0.68f)
             close()
         }
-        drawPath(prong, color = Color(0xFF94A3B8))
-        drawPath(prong, color = NeonCyan.copy(alpha = 0.7f), style = Stroke(width = 1.8f))
+        drawPath(prong, color = p.hullLight)
+        drawPath(prong, color = p.trimAccent.copy(alpha = 0.85f), style = Stroke(width = 1.8f))
     }
 
-    // Bridge core
     drawRoundRect(
-        brush = Brush.verticalGradient(listOf(Color.White, NeonCyan, ElectricBlue)),
+        brush = Brush.verticalGradient(listOf(Color.White, p.trimAccent, ElectricBlue)),
         topLeft = Offset(cx - s * 0.18f, cy - s * 0.35f),
         size = Size(s * 0.36f, s * 0.55f),
         cornerRadius = CornerRadius(s * 0.10f)
     )
 }
 
-private fun DrawScope.drawVortexHull(cx: Float, cy: Float, s: Float, flicker: Float) {
-    // Forward-swept tri-thruster assault fighter
+private fun DrawScope.drawVortexHull(cx: Float, cy: Float, s: Float, flicker: Float, p: ShipVisualPalette) {
     for (ox in listOf(-0.46f, 0f, 0.46f)) {
         val flame = Path().apply {
             moveTo(cx + ox * s - s * 0.10f, cy + s * 0.62f)
@@ -449,11 +483,10 @@ private fun DrawScope.drawVortexHull(cx: Float, cy: Float, s: Float, flicker: Fl
             lineTo(cx + ox * s + s * 0.10f, cy + s * 0.62f)
             close()
         }
-        drawPath(flame, brush = Brush.verticalGradient(listOf(Color.White, CrystalBlue, NeonCyan.copy(alpha = 0.25f))))
+        drawPath(flame, brush = Brush.verticalGradient(p.flameColors))
     }
 
     for (side in listOf(-1f, 1f)) {
-        // Forward-swept blade wing
         val wing = Path().apply {
             moveTo(cx + side * s * 0.22f, cy + s * 0.10f)
             lineTo(cx + side * s * 0.96f, cy - s * 0.32f)
@@ -461,8 +494,8 @@ private fun DrawScope.drawVortexHull(cx: Float, cy: Float, s: Float, flicker: Fl
             lineTo(cx + side * s * 0.24f, cy + s * 0.54f)
             close()
         }
-        drawPath(wing, brush = Brush.linearGradient(listOf(Color(0xFF0F172A), Color(0xFF1D4ED8), NeonCyan.copy(alpha = 0.6f))))
-        drawPath(wing, color = NeonCyan, style = Stroke(width = (s * 0.045f).coerceAtLeast(1.8f)))
+        drawPath(wing, brush = Brush.linearGradient(listOf(p.hullDark, p.hullLight, p.trimAccent.copy(alpha = 0.55f))))
+        drawPath(wing, color = p.trimAccent, style = Stroke(width = (s * 0.045f).coerceAtLeast(1.8f)))
     }
 
     val core = Path().apply {
@@ -473,21 +506,19 @@ private fun DrawScope.drawVortexHull(cx: Float, cy: Float, s: Float, flicker: Fl
         lineTo(cx - s * 0.30f, cy - s * 0.10f)
         close()
     }
-    drawPath(core, brush = Brush.horizontalGradient(listOf(Color(0xFF1E3A8A), Color(0xFF93C5FD), Color(0xFF1E3A8A))))
-    drawCircle(color = NeonCyan, radius = s * 0.14f, center = Offset(cx, cy - s * 0.15f))
+    drawPath(core, brush = Brush.horizontalGradient(listOf(p.hullDark, p.hullLight, p.hullDark)))
+    drawCircle(color = p.trimAccent, radius = s * 0.14f, center = Offset(cx, cy - s * 0.15f))
 }
 
-private fun DrawScope.drawPulsarHull(cx: Float, cy: Float, s: Float, flicker: Float) {
-    // Heavy railgun cruiser with extended glowing barrels
+private fun DrawScope.drawPulsarHull(cx: Float, cy: Float, s: Float, flicker: Float, p: ShipVisualPalette) {
     val flame = Path().apply {
         moveTo(cx - s * 0.22f, cy + s * 0.64f)
         lineTo(cx, cy + s * (1.28f + 0.30f * flicker))
         lineTo(cx + s * 0.22f, cy + s * 0.64f)
         close()
     }
-    drawPath(flame, brush = Brush.verticalGradient(listOf(Color.White, NeonCyan, CosmicPurple.copy(alpha = 0.25f))))
+    drawPath(flame, brush = Brush.verticalGradient(p.flameColors))
 
-    // Wing body
     val body = Path().apply {
         moveTo(cx, cy - s * 0.75f)
         lineTo(cx + s * 0.90f, cy + s * 0.25f)
@@ -496,19 +527,18 @@ private fun DrawScope.drawPulsarHull(cx: Float, cy: Float, s: Float, flicker: Fl
         lineTo(cx - s * 0.90f, cy + s * 0.25f)
         close()
     }
-    drawPath(body, brush = Brush.verticalGradient(listOf(Color(0xFF475569), Color(0xFF0F172A))))
-    drawPath(body, color = CosmicPurple, style = Stroke(width = (s * 0.05f).coerceAtLeast(2f)))
+    drawPath(body, brush = Brush.verticalGradient(listOf(p.hullLight, p.hullDark)))
+    drawPath(body, color = p.trimAccent, style = Stroke(width = (s * 0.05f).coerceAtLeast(2f)))
 
-    // Twin forward railgun barrels
     for (side in listOf(-1f, 1f)) {
         drawRoundRect(
-            color = Color(0xFFCBD5E1),
+            color = p.hullLight,
             topLeft = Offset(cx + side * s * 0.30f - s * 0.07f, cy - s * 1.06f),
             size = Size(s * 0.14f, s * 1.15f),
             cornerRadius = CornerRadius(s * 0.04f)
         )
         drawLine(
-            color = NeonCyan,
+            color = p.trimAccent,
             start = Offset(cx + side * s * 0.30f, cy - s * 1.02f),
             end = Offset(cx + side * s * 0.30f, cy - s * 0.10f),
             strokeWidth = (s * 0.055f).coerceAtLeast(2f),
@@ -523,18 +553,17 @@ private fun DrawScope.drawPulsarHull(cx: Float, cy: Float, s: Float, flicker: Fl
         lineTo(cx - s * 0.16f, cy - s * 0.05f)
         close()
     }
-    drawPath(core, brush = Brush.verticalGradient(listOf(Color.White, NeonCyan, CosmicPurple)))
+    drawPath(core, brush = Brush.verticalGradient(listOf(Color.White, p.trimAccent, CosmicPurple)))
 }
 
-private fun DrawScope.drawEclipseHull(cx: Float, cy: Float, s: Float, flicker: Float) {
-    // Sovereign obsidian-and-gold quantum interceptor
+private fun DrawScope.drawEclipseHull(cx: Float, cy: Float, s: Float, flicker: Float, p: ShipVisualPalette) {
     val flame = Path().apply {
         moveTo(cx - s * 0.20f, cy + s * 0.62f)
         lineTo(cx, cy + s * (1.30f + 0.35f * flicker))
         lineTo(cx + s * 0.20f, cy + s * 0.62f)
         close()
     }
-    drawPath(flame, brush = Brush.verticalGradient(listOf(Color.White, StarGold, NebulaPink.copy(alpha = 0.25f))))
+    drawPath(flame, brush = Brush.verticalGradient(p.flameColors))
 
     for (side in listOf(-1f, 1f)) {
         val crescentWing = Path().apply {
@@ -546,10 +575,10 @@ private fun DrawScope.drawEclipseHull(cx: Float, cy: Float, s: Float, flicker: F
         }
         drawPath(
             crescentWing,
-            brush = Brush.linearGradient(listOf(Color(0xFF1E1B4B), Color(0xFF090D16), StarGold.copy(alpha = 0.45f)))
+            brush = Brush.linearGradient(listOf(p.hullDark, Color(0xFF090D16), p.trimAccent.copy(alpha = 0.45f)))
         )
         drawLine(
-            color = StarGold,
+            color = p.trimAccent,
             start = Offset(cx + side * s * 0.22f, cy - s * 0.28f),
             end = Offset(cx + side * s * 0.98f, cy + s * 0.20f),
             strokeWidth = (s * 0.055f).coerceAtLeast(2.2f),
@@ -565,8 +594,8 @@ private fun DrawScope.drawEclipseHull(cx: Float, cy: Float, s: Float, flicker: F
         lineTo(cx - s * 0.32f, cy - s * 0.14f)
         close()
     }
-    drawPath(hull, brush = Brush.verticalGradient(listOf(Color(0xFF334155), Color(0xFF0F172A))))
-    drawPath(hull, color = StarGold, style = Stroke(width = (s * 0.05f).coerceAtLeast(2f)))
+    drawPath(hull, brush = Brush.verticalGradient(listOf(p.hullLight, p.hullDark)))
+    drawPath(hull, color = p.trimAccent, style = Stroke(width = (s * 0.05f).coerceAtLeast(2f)))
 
     val core = Path().apply {
         moveTo(cx, cy - s * 0.60f)
@@ -575,7 +604,7 @@ private fun DrawScope.drawEclipseHull(cx: Float, cy: Float, s: Float, flicker: F
         lineTo(cx - s * 0.14f, cy - s * 0.08f)
         close()
     }
-    drawPath(core, brush = Brush.verticalGradient(listOf(Color.White, StarGoldBright, NeonCyan)))
+    drawPath(core, brush = Brush.verticalGradient(listOf(Color.White, StarGoldBright, p.trimAccent)))
 }
 
 fun DrawScope.drawLaserBolt(laser: LaserBolt) {
@@ -584,50 +613,393 @@ fun DrawScope.drawLaserBolt(laser: LaserBolt) {
     val cx = laser.x * w
     val cy = laser.y * h
     val r = laser.radiusW * w
+    val lvScale = 1f + (laser.weaponLevel - 1) * 0.18f
 
-    if (laser.isEnergyBlast) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color.White, NeonCyan, ElectricBlue.copy(alpha = 0.25f), Color.Transparent),
+    when (laser.weaponType) {
+        WeaponType.PLASMA_CANNON -> {
+            val orbR = r * lvScale
+            val outerColor = if (laser.weaponLevel >= 3) MagnetMagenta else ElectricBlue
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White, NeonCyan, outerColor.copy(alpha = 0.32f), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = orbR * 2.25f
+                ),
+                radius = orbR * 2.25f,
+                center = Offset(cx, cy)
+            )
+            drawCircle(
+                color = Color.White,
+                radius = orbR * 0.72f,
+                center = Offset(cx, cy)
+            )
+            drawCircle(
+                color = if (laser.weaponLevel >= 2) StarGoldBright else NeonCyan,
+                radius = orbR * 1.15f,
                 center = Offset(cx, cy),
-                radius = r * 2.2f
-            ),
-            radius = r * 2.2f,
-            center = Offset(cx, cy)
-        )
+                style = Stroke(width = 2.6f)
+            )
+        }
+
+        WeaponType.MISSILE_LAUNCHER -> {
+            val angleDeg = (atan2(laser.vy, laser.vx) * 180.0 / PI).toFloat() + 90f
+            val ms = r * 1.35f * lvScale
+            rotate(degrees = angleDeg, pivot = Offset(cx, cy)) {
+                // Exhaust glow
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(StarGoldBright, ExplosionOrange, Color.Transparent),
+                        center = Offset(cx, cy + ms * 0.95f),
+                        radius = ms * 1.2f
+                    ),
+                    radius = ms * 1.2f,
+                    center = Offset(cx, cy + ms * 0.95f)
+                )
+                // Side fins
+                val fins = Path().apply {
+                    moveTo(cx - ms * 0.72f, cy + ms * 0.85f)
+                    lineTo(cx, cy + ms * 0.15f)
+                    lineTo(cx + ms * 0.72f, cy + ms * 0.85f)
+                    close()
+                }
+                drawPath(fins, color = ExplosionOrange)
+                // Missile body
+                val body = Path().apply {
+                    moveTo(cx, cy - ms * 1.15f)
+                    lineTo(cx + ms * 0.36f, cy - ms * 0.25f)
+                    lineTo(cx + ms * 0.32f, cy + ms * 0.75f)
+                    lineTo(cx - ms * 0.32f, cy + ms * 0.75f)
+                    lineTo(cx - ms * 0.36f, cy - ms * 0.25f)
+                    close()
+                }
+                drawPath(body, color = Color(0xFFE2E8F0))
+                drawPath(body, color = NeonCyan, style = Stroke(width = 1.6f))
+                // Warhead tip
+                val nose = Path().apply {
+                    moveTo(cx, cy - ms * 1.15f)
+                    lineTo(cx + ms * 0.28f, cy - ms * 0.45f)
+                    lineTo(cx - ms * 0.28f, cy - ms * 0.45f)
+                    close()
+                }
+                drawPath(nose, color = if (laser.weaponLevel >= 3) StarGold else WarningRed)
+            }
+        }
+
+        else -> {
+            val angleDeg = (atan2(laser.vy, laser.vx) * 180.0 / PI).toFloat() + 90f
+            val beamLen = r * (4.8f + laser.weaponLevel * 0.65f)
+            val beamColor = when {
+                laser.weaponLevel >= 3 -> StarGoldBright
+                laser.shipId == ShipId.ECLIPSE -> StarGold
+                laser.weaponType == WeaponType.SPREAD_SHOT -> CrystalBlue
+                laser.weaponType == WeaponType.TRIPLE_LASER -> MagnetMagenta
+                else -> NeonCyan
+            }
+            val tailColor = when (laser.weaponType) {
+                WeaponType.TRIPLE_LASER -> CosmicPurple
+                else -> ElectricBlue
+            }
+
+            rotate(degrees = angleDeg, pivot = Offset(cx, cy)) {
+                drawLine(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(beamColor, tailColor.copy(alpha = 0.18f)),
+                        startY = cy - beamLen * 0.5f,
+                        endY = cy + beamLen * 0.8f
+                    ),
+                    start = Offset(cx, cy - beamLen * 0.5f),
+                    end = Offset(cx, cy + beamLen * 0.75f),
+                    strokeWidth = (r * 1.95f * lvScale).coerceAtLeast(6f),
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color.White,
+                    start = Offset(cx, cy - beamLen * 0.45f),
+                    end = Offset(cx, cy + beamLen * 0.45f),
+                    strokeWidth = (r * 0.82f * lvScale).coerceAtLeast(2.5f),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
+fun DrawScope.drawBossWarnings(warnings: List<BossWarning>, timeSec: Float) {
+    val w = size.width
+    val h = size.height
+    for (warn in warnings) {
+        val pulse = 0.45f + 0.55f * kotlin.math.abs(sin(timeSec * 14f))
+        val cx = warn.x * w
+        when (warn.attackType) {
+            EnemyProjectileKind.LASER_BEAM -> {
+                val laneW = warn.widthW * w
+                drawRect(
+                    color = WarningRed.copy(alpha = 0.14f + 0.16f * pulse),
+                    topLeft = Offset(cx - laneW * 0.5f, 0f),
+                    size = Size(laneW, h)
+                )
+                val dashEffect = PathEffect.dashPathEffect(floatArrayOf(18f, 14f), timeSec * 160f)
+                for (edgeX in listOf(cx - laneW * 0.5f, cx + laneW * 0.5f)) {
+                    drawLine(
+                        color = WarningRed.copy(alpha = 0.75f * pulse),
+                        start = Offset(edgeX, 0f),
+                        end = Offset(edgeX, h),
+                        strokeWidth = 3f,
+                        pathEffect = dashEffect
+                    )
+                }
+                drawContext.canvas.nativeCanvas.apply {
+                    val paint = Paint().apply {
+                        color = android.graphics.Color.argb((220 * pulse).toInt().coerceIn(80, 255), 255, 59, 92)
+                        textAlign = Paint.Align.CENTER
+                        textSize = (w * 0.036f).coerceAtLeast(22f)
+                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                        isAntiAlias = true
+                    }
+                    drawText("!", cx, h * 0.42f, paint)
+                }
+            }
+
+            else -> {
+                val r = (warn.widthW * w * 0.7f).coerceAtLeast(22f)
+                val y = h * 0.78f
+                drawCircle(
+                    color = WarningRed.copy(alpha = 0.7f * pulse),
+                    radius = r,
+                    center = Offset(cx, y),
+                    style = Stroke(width = 3f)
+                )
+                drawLine(
+                    color = StarGold.copy(alpha = 0.85f * pulse),
+                    start = Offset(cx - r * 1.2f, y),
+                    end = Offset(cx + r * 1.2f, y),
+                    strokeWidth = 2.2f
+                )
+                drawLine(
+                    color = StarGold.copy(alpha = 0.85f * pulse),
+                    start = Offset(cx, y - r * 1.2f),
+                    end = Offset(cx, y + r * 1.2f),
+                    strokeWidth = 2.2f
+                )
+            }
+        }
+    }
+}
+
+fun DrawScope.drawEnemyProjectile(ep: EnemyProjectile, timeSec: Float) {
+    val w = size.width
+    val h = size.height
+    val cx = ep.x * w
+    val cy = ep.y * h
+    val r = ep.radiusW * w
+
+    when (ep.kind) {
+        EnemyProjectileKind.LASER_BEAM -> {
+            val beamW = r * 2f
+            val flicker = 0.88f + 0.12f * sin(timeSec * 36f)
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(Color.Transparent, WarningRed.copy(alpha = 0.65f), Color.White, WarningRed.copy(alpha = 0.65f), Color.Transparent),
+                    startX = cx - beamW * 1.3f,
+                    endX = cx + beamW * 1.3f
+                ),
+                topLeft = Offset(cx - beamW * 1.3f, cy),
+                size = Size(beamW * 2.6f, h - cy)
+            )
+            drawRect(
+                color = Color.White.copy(alpha = flicker),
+                topLeft = Offset(cx - beamW * 0.28f, cy),
+                size = Size(beamW * 0.56f, h - cy)
+            )
+        }
+
+        EnemyProjectileKind.PLASMA_ORB -> {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White, WarningRed, NebulaPink.copy(alpha = 0.25f), Color.Transparent),
+                    center = Offset(cx, cy),
+                    radius = r * 2.0f
+                ),
+                radius = r * 2.0f,
+                center = Offset(cx, cy)
+            )
+            drawCircle(color = StarGoldBright, radius = r * 0.55f, center = Offset(cx, cy))
+        }
+
+        EnemyProjectileKind.HOMING_MISSILE -> {
+            val angleDeg = (atan2(ep.vy, ep.vx) * 180.0 / PI).toFloat() + 90f
+            rotate(degrees = angleDeg, pivot = Offset(cx, cy)) {
+                drawCircle(
+                    color = ExplosionOrange.copy(alpha = 0.45f),
+                    radius = r * 1.6f,
+                    center = Offset(cx, cy)
+                )
+                val missile = Path().apply {
+                    moveTo(cx, cy - r * 1.35f)
+                    lineTo(cx + r * 0.58f, cy + r * 0.9f)
+                    lineTo(cx, cy + r * 0.45f)
+                    lineTo(cx - r * 0.58f, cy + r * 0.9f)
+                    close()
+                }
+                drawPath(missile, color = WarningRed)
+                drawPath(missile, color = StarGoldBright, style = Stroke(width = 2f))
+            }
+        }
+    }
+}
+
+fun DrawScope.drawBoss(boss: BossEntity, timeSec: Float) {
+    val w = size.width
+    val h = size.height
+    val cx = boss.x * w
+    val cy = boss.y * h
+    val r = boss.radiusW * w
+    val hover = sin(timeSec * 3.5f) * r * 0.05f
+    val y = cy + hover
+
+    val phase2 = boss.phase >= 2
+    val auraColor = if (phase2) WarningRed else when (boss.kind) {
+        BossKind.IRON_DREADNOUGHT -> ExplosionOrange
+        BossKind.VOID_SENTINEL -> MagnetMagenta
+        BossKind.CRIMSON_LEVIATHAN -> WarningRed
+        BossKind.CHRONO_VORTEX -> NeonCyan
+        BossKind.OMEGA_OBLITERATOR -> StarGold
+    }
+
+    // Outer boss aura
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(auraColor.copy(alpha = if (phase2) 0.36f else 0.22f), Color.Transparent),
+            center = Offset(cx, y),
+            radius = r * 1.7f
+        ),
+        radius = r * 1.7f,
+        center = Offset(cx, y)
+    )
+
+    when (boss.kind) {
+        BossKind.IRON_DREADNOUGHT -> {
+            // Armored angular dreadnought battleship
+            val hull = Path().apply {
+                moveTo(cx - r * 1.15f, y - r * 0.25f)
+                lineTo(cx - r * 0.60f, y - r * 0.72f)
+                lineTo(cx + r * 0.60f, y - r * 0.72f)
+                lineTo(cx + r * 1.15f, y - r * 0.25f)
+                lineTo(cx + r * 0.85f, y + r * 0.62f)
+                lineTo(cx, y + r * 0.92f)
+                lineTo(cx - r * 0.85f, y + r * 0.62f)
+                close()
+            }
+            drawPath(hull, brush = Brush.verticalGradient(listOf(Color(0xFF475569), Color(0xFF1E293B), Color(0xFF0F172A))))
+            drawPath(hull, color = auraColor, style = Stroke(width = 3.2f, join = StrokeJoin.Round))
+
+            for (side in listOf(-1f, 1f)) {
+                drawRoundRect(
+                    color = Color(0xFF334155),
+                    topLeft = Offset(cx + side * r * 0.62f - r * 0.14f, y + r * 0.15f),
+                    size = Size(r * 0.28f, r * 0.72f),
+                    cornerRadius = CornerRadius(r * 0.06f)
+                )
+            }
+        }
+
+        BossKind.VOID_SENTINEL -> {
+            // Alien mechanical crescent cruiser
+            val outerRing = Path().apply {
+                moveTo(cx, y - r * 0.82f)
+                lineTo(cx + r * 1.15f, y + r * 0.05f)
+                lineTo(cx + r * 0.72f, y + r * 0.82f)
+                lineTo(cx + r * 0.32f, y + r * 0.32f)
+                lineTo(cx, y + r * 0.75f)
+                lineTo(cx - r * 0.32f, y + r * 0.32f)
+                lineTo(cx - r * 0.72f, y + r * 0.82f)
+                lineTo(cx - r * 1.15f, y + r * 0.05f)
+                close()
+            }
+            drawPath(outerRing, brush = Brush.verticalGradient(listOf(CosmicPurple, Color(0xFF1E1B4B))))
+            drawPath(outerRing, color = MagnetMagenta, style = Stroke(width = 3.0f, join = StrokeJoin.Round))
+        }
+
+        BossKind.CRIMSON_LEVIATHAN -> {
+            // Magma siege warship with twin spiked prows
+            val body = Path().apply {
+                moveTo(cx - r * 1.18f, y + r * 0.22f)
+                lineTo(cx - r * 0.90f, y - r * 0.65f)
+                lineTo(cx - r * 0.25f, y - r * 0.38f)
+                lineTo(cx + r * 0.25f, y - r * 0.38f)
+                lineTo(cx + r * 0.90f, y - r * 0.65f)
+                lineTo(cx + r * 1.18f, y + r * 0.22f)
+                lineTo(cx + r * 0.45f, y + r * 0.88f)
+                lineTo(cx - r * 0.45f, y + r * 0.88f)
+                close()
+            }
+            drawPath(body, brush = Brush.verticalGradient(listOf(Color(0xFF7F1D1D), Color(0xFF180E12))))
+            drawPath(body, color = ExplosionOrange, style = Stroke(width = 3.2f, join = StrokeJoin.Round))
+        }
+
+        BossKind.CHRONO_VORTEX -> {
+            // Geometric rotating cosmic matrix machine
+            rotate(degrees = timeSec * 45f, pivot = Offset(cx, y)) {
+                val hex = Path()
+                for (i in 0 until 6) {
+                    val a = (i * PI / 3.0).toFloat()
+                    val px = cx + cos(a) * r * 1.04f
+                    val py = y + sin(a) * r * 1.04f
+                    if (i == 0) hex.moveTo(px, py) else hex.lineTo(px, py)
+                }
+                hex.close()
+                drawPath(hex, color = DeepNavy)
+                drawPath(hex, color = NeonCyan, style = Stroke(width = 3.4f))
+            }
+            rotate(degrees = -timeSec * 65f, pivot = Offset(cx, y)) {
+                val inner = Path()
+                for (i in 0 until 4) {
+                    val a = (i * PI / 2.0).toFloat()
+                    val px = cx + cos(a) * r * 0.72f
+                    val py = y + sin(a) * r * 0.72f
+                    if (i == 0) inner.moveTo(px, py) else inner.lineTo(px, py)
+                }
+                inner.close()
+                drawPath(inner, color = CosmicPurple.copy(alpha = 0.75f))
+                drawPath(inner, color = StarGoldBright, style = Stroke(width = 2.6f))
+            }
+        }
+
+        BossKind.OMEGA_OBLITERATOR -> {
+            // Sovereign multi-wing Omega flagship
+            val fortress = Path().apply {
+                moveTo(cx, y - r * 0.92f)
+                lineTo(cx + r * 1.24f, y - r * 0.25f)
+                lineTo(cx + r * 1.02f, y + r * 0.58f)
+                lineTo(cx + r * 0.45f, y + r * 0.45f)
+                lineTo(cx, y + r * 0.96f)
+                lineTo(cx - r * 0.45f, y + r * 0.45f)
+                lineTo(cx - r * 1.02f, y + r * 0.58f)
+                lineTo(cx - r * 1.24f, y - r * 0.25f)
+                close()
+            }
+            drawPath(fortress, brush = Brush.verticalGradient(listOf(Color(0xFF1E293B), Color(0xFF090D16))))
+            drawPath(fortress, color = StarGold, style = Stroke(width = 3.6f, join = StrokeJoin.Round))
+        }
+    }
+
+    // Glowing Reactor Core
+    val corePulse = 0.85f + 0.15f * sin(timeSec * if (phase2) 14f else 6f)
+    drawCircle(
+        brush = Brush.radialGradient(
+            colors = listOf(Color.White, auraColor, Color.Transparent),
+            center = Offset(cx, y),
+            radius = r * 0.48f * corePulse
+        ),
+        radius = r * 0.48f * corePulse,
+        center = Offset(cx, y)
+    )
+
+    if (boss.hitFlashSec > 0f) {
         drawCircle(
-            color = Color.White,
-            radius = r * 0.72f,
-            center = Offset(cx, cy)
-        )
-        drawCircle(
-            color = NeonCyan,
-            radius = r * 1.15f,
-            center = Offset(cx, cy),
-            style = Stroke(width = 2.6f)
-        )
-    } else {
-        val beamLen = r * 5.2f
-        val beamColor = if (laser.shipId == ShipId.ECLIPSE) StarGold else NeonCyan
-        // Outer glow
-        drawLine(
-            brush = Brush.verticalGradient(
-                colors = listOf(beamColor, ElectricBlue.copy(alpha = 0.15f)),
-                startY = cy - beamLen * 0.5f,
-                endY = cy + beamLen * 0.8f
-            ),
-            start = Offset(cx, cy - beamLen * 0.5f),
-            end = Offset(cx, cy + beamLen * 0.75f),
-            strokeWidth = (r * 2.0f).coerceAtLeast(6f),
-            cap = StrokeCap.Round
-        )
-        // Bright inner plasma core
-        drawLine(
-            color = Color.White,
-            start = Offset(cx, cy - beamLen * 0.45f),
-            end = Offset(cx, cy + beamLen * 0.45f),
-            strokeWidth = (r * 0.85f).coerceAtLeast(2.5f),
-            cap = StrokeCap.Round
+            color = Color.White.copy(alpha = 0.42f),
+            radius = r * 0.95f,
+            center = Offset(cx, y)
         )
     }
 }
@@ -710,7 +1082,6 @@ fun DrawScope.drawAsteroid(asteroid: Asteroid) {
         }
     }
 
-    // Small health bar above damaged multi-hit asteroids
     if (asteroid.maxHp > 1.2f && asteroid.hp < asteroid.maxHp && asteroid.hp > 0f) {
         val frac = (asteroid.hp / asteroid.maxHp).coerceIn(0f, 1f)
         val barW = (r * 1.55f).coerceAtLeast(28f)
@@ -938,10 +1309,13 @@ fun DrawScope.drawWeaponUpgradeItem(item: WeaponUpgradeItem) {
     val r = item.radiusW * w
     val pulse = 0.94f + 0.10f * sin(item.pulsePhase)
 
-    val accent = when (item.kind) {
-        WeaponUpgradeKind.DOUBLE_LASER -> NeonCyan
-        WeaponUpgradeKind.SPREAD_SHOT -> CrystalBlue
-        WeaponUpgradeKind.ENERGY_BLAST -> ElectricBlue
+    val accent = when (item.weaponType) {
+        WeaponType.BASIC_LASER -> NeonCyan
+        WeaponType.DOUBLE_LASER -> NeonCyan
+        WeaponType.TRIPLE_LASER -> MagnetMagenta
+        WeaponType.SPREAD_SHOT -> CrystalBlue
+        WeaponType.PLASMA_CANNON -> ElectricBlue
+        WeaponType.MISSILE_LAUNCHER -> ExplosionOrange
     }
 
     drawCircle(
@@ -954,7 +1328,6 @@ fun DrawScope.drawWeaponUpgradeItem(item: WeaponUpgradeItem) {
         center = Offset(cx, cy)
     )
 
-    // Hexagonal weapon pod
     val hex = Path()
     for (i in 0 until 6) {
         val angle = (i * PI / 3.0).toFloat()
@@ -966,37 +1339,70 @@ fun DrawScope.drawWeaponUpgradeItem(item: WeaponUpgradeItem) {
     drawPath(hex, color = CosmicIndigo.copy(alpha = 0.94f))
     drawPath(hex, color = accent, style = Stroke(width = 3.0f, join = StrokeJoin.Round))
 
-    when (item.kind) {
-        WeaponUpgradeKind.DOUBLE_LASER -> {
+    when (item.weaponType) {
+        WeaponType.BASIC_LASER -> {
+            drawLine(
+                color = Color.White,
+                start = Offset(cx, cy - r * 0.45f),
+                end = Offset(cx, cy + r * 0.45f),
+                strokeWidth = (r * 0.18f).coerceAtLeast(3f),
+                cap = StrokeCap.Round
+            )
+        }
+
+        WeaponType.DOUBLE_LASER -> {
             for (ox in listOf(-0.22f, 0.22f)) {
                 drawLine(
                     color = Color.White,
                     start = Offset(cx + ox * r, cy - r * 0.44f),
                     end = Offset(cx + ox * r, cy + r * 0.44f),
-                    strokeWidth = (r * 0.16f).coerceAtLeast(3f),
+                    strokeWidth = (r * 0.15f).coerceAtLeast(2.8f),
                     cap = StrokeCap.Round
                 )
             }
         }
 
-        WeaponUpgradeKind.SPREAD_SHOT -> {
-            for (dx in listOf(-0.36f, 0f, 0.36f)) {
+        WeaponType.TRIPLE_LASER -> {
+            for (dx in listOf(-0.32f, 0f, 0.32f)) {
+                drawLine(
+                    color = Color.White,
+                    start = Offset(cx + dx * r * 0.45f, cy + r * 0.40f),
+                    end = Offset(cx + dx * r, cy - r * 0.44f),
+                    strokeWidth = (r * 0.13f).coerceAtLeast(2.4f),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        WeaponType.SPREAD_SHOT -> {
+            for (dx in listOf(-0.42f, -0.18f, 0.18f, 0.42f)) {
                 drawLine(
                     color = Color.White,
                     start = Offset(cx, cy + r * 0.38f),
-                    end = Offset(cx + dx * r, cy - r * 0.44f),
-                    strokeWidth = (r * 0.14f).coerceAtLeast(2.6f),
+                    end = Offset(cx + dx * r, cy - r * 0.42f),
+                    strokeWidth = (r * 0.12f).coerceAtLeast(2.2f),
                     cap = StrokeCap.Round
                 )
             }
         }
 
-        WeaponUpgradeKind.ENERGY_BLAST -> {
+        WeaponType.PLASMA_CANNON -> {
             drawCircle(
                 brush = Brush.radialGradient(listOf(Color.White, NeonCyan, ElectricBlue)),
                 radius = r * 0.44f,
                 center = Offset(cx, cy)
             )
+        }
+
+        WeaponType.MISSILE_LAUNCHER -> {
+            val missile = Path().apply {
+                moveTo(cx, cy - r * 0.50f)
+                lineTo(cx + r * 0.26f, cy + r * 0.35f)
+                lineTo(cx, cy + r * 0.18f)
+                lineTo(cx - r * 0.26f, cy + r * 0.35f)
+                close()
+            }
+            drawPath(missile, color = StarGoldBright)
         }
     }
 }
@@ -1018,6 +1424,7 @@ fun DrawScope.drawFxParticlesAndTexts(
             ParticleColor.RED -> WarningRed
             ParticleColor.ROCK_GREY -> Color(0xFF9CA3AF)
             ParticleColor.MAGENTA -> MagnetMagenta
+            ParticleColor.EMERALD -> EmeraldGlow
             ParticleColor.WHITE -> Color.White
         }
         val cx = p.x * w

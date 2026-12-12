@@ -11,8 +11,13 @@ import com.example.audio.AudioController
 import com.example.audio.SoundEffect
 import com.example.data.CosmicRecords
 import com.example.data.RecordsRepository
+import com.example.game.AchievementId
 import com.example.game.CosmicViewModel
+import com.example.game.EngineTrail
+import com.example.game.MissionCatalog
 import com.example.game.ShipId
+import com.example.game.ShipSkin
+import com.example.game.WeaponType
 import com.example.ui.theme.CosmicBreakerTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,14 +38,18 @@ class ExampleRobolectricTest {
     val composeRule = createComposeRule()
 
     private class FakeRecordsRepository : RecordsRepository {
-        val state = MutableStateFlow(CosmicRecords(highScore = 120, coins = 300))
+        val state = MutableStateFlow(CosmicRecords(highScore = 120, coins = 400))
         override val recordsFlow: Flow<CosmicRecords> = state
 
         override suspend fun recordMissionResult(
             score: Int,
             starsCollected: Int,
             survivalMs: Long,
-            coinsEarned: Int
+            coinsEarned: Int,
+            asteroidsDestroyed: Int,
+            bossesDefeated: Int,
+            campaignLevelReached: Int,
+            currentDayEpoch: Long
         ): Boolean {
             val prev = state.value
             val isNew = score > prev.highScore
@@ -50,6 +59,9 @@ class ExampleRobolectricTest {
                 bestRunStars = maxOf(prev.bestRunStars, starsCollected),
                 totalStarsLifetime = prev.totalStarsLifetime + starsCollected,
                 totalMissionsPlayed = prev.totalMissionsPlayed + 1,
+                totalAsteroidsDestroyed = prev.totalAsteroidsDestroyed + asteroidsDestroyed,
+                totalBossesDefeated = prev.totalBossesDefeated + bossesDefeated,
+                maxCampaignLevel = maxOf(prev.maxCampaignLevel, campaignLevelReached),
                 coins = prev.coins + coinsEarned
             )
             return isNew
@@ -80,6 +92,75 @@ class ExampleRobolectricTest {
 
         override suspend fun selectShip(shipId: ShipId) {
             state.value = state.value.copy(selectedShipId = shipId)
+        }
+
+        override suspend fun unlockSkin(skin: ShipSkin): Boolean {
+            val cur = state.value
+            if (cur.coins < skin.priceCoins) return false
+            state.value = cur.copy(
+                coins = cur.coins - skin.priceCoins,
+                unlockedSkins = cur.unlockedSkins + skin,
+                selectedSkin = skin
+            )
+            return true
+        }
+
+        override suspend fun selectSkin(skin: ShipSkin) {
+            state.value = state.value.copy(selectedSkin = skin)
+        }
+
+        override suspend fun unlockTrail(trail: EngineTrail): Boolean {
+            val cur = state.value
+            if (cur.coins < trail.priceCoins) return false
+            state.value = cur.copy(
+                coins = cur.coins - trail.priceCoins,
+                unlockedTrails = cur.unlockedTrails + trail,
+                selectedTrail = trail
+            )
+            return true
+        }
+
+        override suspend fun selectTrail(trail: EngineTrail) {
+            state.value = state.value.copy(selectedTrail = trail)
+        }
+
+        override suspend fun unlockOrUpgradeWeapon(weapon: WeaponType): Boolean {
+            val cur = state.value
+            val lv = cur.weaponLevels[weapon] ?: 0
+            val cost = if (lv == 0) weapon.unlockPrice else weapon.upgradeCostForNextLevel(lv)
+            if (cost == null || cur.coins < cost) return false
+            val updated = cur.weaponLevels.toMutableMap().apply { put(weapon, lv + 1) }
+            state.value = cur.copy(
+                coins = cur.coins - cost,
+                weaponLevels = updated,
+                equippedWeapon = weapon
+            )
+            return true
+        }
+
+        override suspend fun selectWeapon(weapon: WeaponType) {
+            state.value = state.value.copy(equippedWeapon = weapon)
+        }
+
+        override suspend fun claimDailyMission(missionId: String, currentDayEpoch: Long): Int {
+            val cur = state.value
+            if (missionId in cur.claimedDailyMissionIds) return 0
+            val spec = MissionCatalog.dailyMissions.firstOrNull { it.id == missionId } ?: return 0
+            state.value = cur.copy(
+                coins = cur.coins + spec.rewardCoins,
+                claimedDailyMissionIds = cur.claimedDailyMissionIds + missionId
+            )
+            return spec.rewardCoins
+        }
+
+        override suspend fun claimAchievement(achievement: AchievementId): Int {
+            val cur = state.value
+            if (achievement in cur.claimedAchievements) return 0
+            state.value = cur.copy(
+                coins = cur.coins + achievement.rewardCoins,
+                claimedAchievements = cur.claimedAchievements + achievement
+            )
+            return achievement.rewardCoins
         }
 
         override suspend fun resetRecords() {
@@ -128,7 +209,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `main menu, hangar ship unlock, settings autoshoot, and gameplay shoot button work`() {
+    fun `main menu, hangar, weapon armory, rewards center, settings, and gameplay work`() {
         val repo = FakeRecordsRepository()
         val audio = FakeAudioController()
         val viewModel = CosmicViewModel(repo, audio)
@@ -142,7 +223,25 @@ class ExampleRobolectricTest {
 
         composeRule.onNodeWithText("COSMIC BREAKER").assertIsDisplayed()
         composeRule.onNodeWithTag("play_now_button").assertIsDisplayed()
-        composeRule.onNodeWithTag("spaceships_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("weapons_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("rewards_button").assertIsDisplayed()
+
+        // Weapon Armory: unlock Double Laser
+        composeRule.onNodeWithTag("weapons_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("WEAPON ARMORY").assertIsDisplayed()
+        composeRule.onNodeWithTag("upgrade_weapon_DOUBLE_LASER").performClick()
+        composeRule.waitForIdle()
+        assertEquals(WeaponType.DOUBLE_LASER, repo.state.value.equippedWeapon)
+        composeRule.onNodeWithTag("back_button").performClick()
+        composeRule.waitForIdle()
+
+        // Rewards Center screen
+        composeRule.onNodeWithTag("rewards_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("REWARDS CENTER").assertIsDisplayed()
+        composeRule.onNodeWithTag("back_button").performClick()
+        composeRule.waitForIdle()
 
         // Hangar: unlock Phantom
         composeRule.onNodeWithTag("spaceships_button").performClick()
@@ -169,9 +268,10 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("back_button").performClick()
         composeRule.waitForIdle()
 
-        // Gameplay: verify shoot button & pause flow
+        // Gameplay: verify shoot button & active weapon badge
         composeRule.onNodeWithTag("play_now_button").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_weapon_badge").assertIsDisplayed()
         composeRule.onNodeWithTag("shoot_button").assertIsDisplayed()
         composeRule.onNodeWithTag("shoot_button").performClick()
         composeRule.waitForIdle()

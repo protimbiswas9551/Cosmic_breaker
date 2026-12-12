@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.VolumeUp
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -54,14 +55,17 @@ import com.example.R
 import com.example.data.CosmicRecords
 import com.example.game.Asteroid
 import com.example.game.AsteroidKind
+import com.example.game.BossEntity
+import com.example.game.BossKind
 import com.example.game.Collectible
 import com.example.game.CollectibleKind
 import com.example.game.GameWorldState
 import com.example.game.PowerUpItem
 import com.example.game.PowerUpKind
+import com.example.game.WeaponType
 import com.example.game.WeaponUpgradeItem
-import com.example.game.WeaponUpgradeKind
 import com.example.ui.canvas.drawAsteroid
+import com.example.ui.canvas.drawBoss
 import com.example.ui.canvas.drawCollectible
 import com.example.ui.canvas.drawCosmicBackground
 import com.example.ui.canvas.drawPowerUpItem
@@ -77,13 +81,13 @@ import com.example.ui.theme.CrystalBlue
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ExplosionOrange
-import com.example.ui.theme.MagnetMagenta
 import com.example.ui.theme.NebulaSurface
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ShieldCyan
 import com.example.ui.theme.StarGold
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarningRed
 
 @Composable
 fun HowToPlayScreen(
@@ -121,7 +125,7 @@ fun HowToPlayScreen(
             ) {
                 TutorialCard(
                     title = "FLIGHT & LASER CONTROLS",
-                    description = "Drag left and right to steer. Tap or hold SHOOT on the right—or enable Auto-Shoot in Settings—to blast asteroids.",
+                    description = "Drag left and right to steer. Tap or hold SHOOT on the right—or enable Auto-Shoot in Settings—to fire your equipped weapon.",
                     accent = NeonCyan
                 ) {
                     Canvas(modifier = Modifier.size(64.dp)) {
@@ -131,14 +135,60 @@ fun HowToPlayScreen(
                             shipScalePx = size.minDimension * 0.34f,
                             bankAngleDeg = -8f,
                             timeSec = world.totalTimeSec,
-                            shipId = world.selectedShip.id
+                            shipId = world.selectedShip.id,
+                            skin = world.selectedSkin,
+                            trail = world.selectedTrail
+                        )
+                    }
+                }
+
+                TutorialCard(
+                    title = "SECTOR BOSS BATTLES",
+                    description = "Every sector culminates in a multi-phase alien warship boss! Watch for red beam & missile warning locks, dodge, and strike its core.",
+                    accent = WarningRed
+                ) {
+                    Canvas(modifier = Modifier.size(64.dp)) {
+                        drawBoss(
+                            BossEntity(
+                                id = 1L,
+                                kind = BossKind.IRON_DREADNOUGHT,
+                                x = 0.5f,
+                                y = 0.5f,
+                                targetY = 0.5f,
+                                vx = 0f,
+                                radiusW = 0.34f,
+                                hp = 40f,
+                                maxHp = 46f,
+                                phase = 1,
+                                attackTimerSec = 1f,
+                                attackPatternIndex = 0,
+                                hitFlashSec = 0f,
+                                ageSec = world.totalTimeSec
+                            ),
+                            timeSec = world.totalTimeSec
+                        )
+                    }
+                }
+
+                TutorialCard(
+                    title = "6 UPGRADABLE WEAPONS",
+                    description = "Unlock & upgrade Basic, Double, Triple, Spread Shot, Plasma Cannon & Homing Missiles (Lv.1–Lv.3) in the Armory or grab in-flight pods.",
+                    accent = CrystalBlue
+                ) {
+                    Canvas(modifier = Modifier.size(64.dp)) {
+                        drawWeaponUpgradeItem(
+                            WeaponUpgradeItem(
+                                id = 10, x = 0.5f, y = 0.5f, vy = 0f,
+                                radiusW = 0.34f, weaponType = WeaponType.SPREAD_SHOT,
+                                pulsePhase = world.totalTimeSec * 4f
+                            )
                         )
                     }
                 }
 
                 TutorialCard(
                     title = "SHATTER ASTEROIDS",
-                    description = "Small asteroids break in 1–2 hits, while large boulders require multiple shots. Destroyed rocks award points & coin drops.",
+                    description = "Small rocks break quickly while large boulders take sustained fire. Destroyed asteroids award points & Cosmic Coin drops.",
                     accent = ExplosionOrange
                 ) {
                     Canvas(modifier = Modifier.size(64.dp)) {
@@ -165,24 +215,8 @@ fun HowToPlayScreen(
                 }
 
                 TutorialCard(
-                    title = "WEAPON UPGRADES",
-                    description = "Grab hexagonal weapon pods for Double Lasers, 3-way Spread Shots, or heavy Energy Blasts.",
-                    accent = CrystalBlue
-                ) {
-                    Canvas(modifier = Modifier.size(64.dp)) {
-                        drawWeaponUpgradeItem(
-                            WeaponUpgradeItem(
-                                id = 10, x = 0.5f, y = 0.5f, vy = 0f,
-                                radiusW = 0.34f, kind = WeaponUpgradeKind.SPREAD_SHOT,
-                                pulsePhase = world.totalTimeSec * 4f
-                            )
-                        )
-                    }
-                }
-
-                TutorialCard(
                     title = "STARS, CRYSTALS & COINS",
-                    description = "Collect golden stars (+10), blue crystals (+50), and Cosmic Coins to unlock new ships in the Hangar.",
+                    description = "Collect stars (+10), crystals (+50), and Cosmic Coins. Claim Daily Missions & Achievements in the Rewards Center!",
                     accent = StarGold
                 ) {
                     Canvas(modifier = Modifier.size(64.dp)) {
@@ -212,7 +246,7 @@ fun HowToPlayScreen(
 
                 TutorialCard(
                     title = "SHIELD, MAGNET & 2X SCORE",
-                    description = "Shield (5s) blocks impacts, Magnet (8s) pulls stars & coins, and 2X Score (10s) doubles all points.",
+                    description = "Shield (5s) blocks hits, Magnet (8s) pulls stars & coins, and 2X Score (10s) doubles points earned.",
                     accent = ShieldCyan
                 ) {
                     Canvas(modifier = Modifier.size(64.dp)) {
@@ -249,7 +283,7 @@ fun HowToPlayScreen(
                         }
                         Spacer(modifier = Modifier.width(14.dp))
                         Text(
-                            text = "Survive milestones every 30s for bonus coins, and unlock 6 specialized ships in the Hangar!",
+                            text = "Customize ships with Skins and Engine Trails in the Hangar!",
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary
                         )
@@ -504,6 +538,18 @@ fun HighScoreScreen(
                     value = formatSurvivalTime(records.bestSurvivalMs / 1000f),
                     icon = Icons.Default.Timer,
                     accent = NeonCyan
+                )
+                RecordStatCard(
+                    label = "BOSSES DEFEATED",
+                    value = records.totalBossesDefeated.toString(),
+                    icon = Icons.Default.Warning,
+                    accent = WarningRed
+                )
+                RecordStatCard(
+                    label = "HIGHEST CAMPAIGN SECTOR",
+                    value = "SECTOR ${records.maxCampaignLevel}",
+                    icon = Icons.Default.RocketLaunch,
+                    accent = ExplosionOrange
                 )
                 RecordStatCard(
                     label = stringResource(R.string.high_score_best_stars),

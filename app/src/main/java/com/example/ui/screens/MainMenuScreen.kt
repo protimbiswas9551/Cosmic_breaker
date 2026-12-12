@@ -24,6 +24,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -62,6 +64,8 @@ fun MainMenuScreen(
     coins: Int,
     onPlayNow: () -> Unit,
     onSpaceships: () -> Unit,
+    onWeapons: () -> Unit,
+    onRewards: () -> Unit,
     onHowToPlay: () -> Unit,
     onSettings: () -> Unit,
     onHighScore: () -> Unit
@@ -87,7 +91,7 @@ fun MainMenuScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = 14.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -110,7 +114,7 @@ fun MainMenuScreen(
                     CoinBalanceBadge(coins = coins)
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.game_title),
                     style = MaterialTheme.typography.displayLarge.copy(
@@ -127,7 +131,7 @@ fun MainMenuScreen(
                     ),
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = stringResource(R.string.game_tagline),
                     style = MaterialTheme.typography.labelLarge.copy(
@@ -139,15 +143,15 @@ fun MainMenuScreen(
                 )
             }
 
-            // Centerpiece animated selected spaceship
+            // Centerpiece animated selected spaceship with equipped skin & trail
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(165.dp),
+                    .height(155.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val shipScale = (size.minDimension * 0.25f).coerceIn(40f, 82f)
+                    val shipScale = (size.minDimension * 0.25f).coerceIn(40f, 80f)
                     val offsetY = sin(hoverPhase) * 12f
                     val bank = sin(hoverPhase * 0.5f) * 6f
                     drawSpaceship(
@@ -156,7 +160,9 @@ fun MainMenuScreen(
                         shipScalePx = shipScale,
                         bankAngleDeg = bank,
                         timeSec = world.totalTimeSec,
-                        shipId = world.selectedShip.id
+                        shipId = world.selectedShip.id,
+                        skin = world.selectedSkin,
+                        trail = world.selectedTrail
                     )
                 }
             }
@@ -165,7 +171,7 @@ fun MainMenuScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 400.dp),
+                    .widthIn(max = 420.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
@@ -184,6 +190,25 @@ fun MainMenuScreen(
                     testTag = "spaceships_button",
                     icon = Icons.Default.RocketLaunch
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NeonArcadeButton(
+                        text = stringResource(R.string.menu_weapons),
+                        onClick = onWeapons,
+                        modifier = Modifier.weight(1f),
+                        testTag = "weapons_button",
+                        icon = Icons.Default.Bolt
+                    )
+                    NeonArcadeButton(
+                        text = stringResource(R.string.menu_rewards),
+                        onClick = onRewards,
+                        modifier = Modifier.weight(1f),
+                        testTag = "rewards_button",
+                        icon = Icons.Default.CardGiftcard
+                    )
+                }
                 NeonArcadeButton(
                     text = stringResource(R.string.menu_how_to_play),
                     onClick = onHowToPlay,
@@ -191,21 +216,26 @@ fun MainMenuScreen(
                     testTag = "how_to_play_button",
                     icon = Icons.AutoMirrored.Filled.HelpOutline
                 )
-                NeonArcadeButton(
-                    text = stringResource(R.string.menu_settings),
-                    onClick = onSettings,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    testTag = "settings_button",
-                    icon = Icons.Default.Settings
-                )
-                NeonArcadeButton(
-                    text = stringResource(R.string.menu_high_score),
-                    onClick = onHighScore,
-                    modifier = Modifier.fillMaxWidth(),
-                    testTag = "high_score_button",
-                    icon = Icons.Default.EmojiEvents
-                )
-                Spacer(modifier = Modifier.height(4.dp))
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NeonArcadeButton(
+                        text = stringResource(R.string.menu_settings),
+                        onClick = onSettings,
+                        modifier = Modifier.weight(1f),
+                        testTag = "settings_button",
+                        icon = Icons.Default.Settings
+                    )
+                    NeonArcadeButton(
+                        text = stringResource(R.string.menu_high_score),
+                        onClick = onHighScore,
+                        modifier = Modifier.weight(1f),
+                        testTag = "high_score_button",
+                        icon = Icons.Default.EmojiEvents
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
             }
         }
     }

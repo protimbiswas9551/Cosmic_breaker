@@ -68,13 +68,17 @@ import com.example.game.GamePhase
 import com.example.game.GameWorldState
 import com.example.game.PowerUpKind
 import com.example.ui.canvas.drawAsteroid
+import com.example.ui.canvas.drawBoss
+import com.example.ui.canvas.drawBossWarnings
 import com.example.ui.canvas.drawCollectible
 import com.example.ui.canvas.drawCosmicBackground
+import com.example.ui.canvas.drawEnemyProjectile
 import com.example.ui.canvas.drawFxParticlesAndTexts
 import com.example.ui.canvas.drawLaserBolt
 import com.example.ui.canvas.drawPowerUpItem
 import com.example.ui.canvas.drawSpaceship
 import com.example.ui.canvas.drawWeaponUpgradeItem
+import com.example.ui.components.BossHealthBarOverlay
 import com.example.ui.components.HudLifeShipIcon
 import com.example.ui.components.NeonArcadeButton
 import com.example.ui.components.PowerUpTimerPill
@@ -156,6 +160,11 @@ fun GameplayScreen(
             drawContext.canvas.save()
             drawContext.canvas.translate(shakeOffset.x, shakeOffset.y)
 
+            drawBossWarnings(world.bossWarnings, world.totalTimeSec)
+
+            for (ep in world.enemyProjectiles) {
+                drawEnemyProjectile(ep, world.totalTimeSec)
+            }
             for (laser in world.lasers) {
                 drawLaserBolt(laser)
             }
@@ -171,6 +180,9 @@ fun GameplayScreen(
             for (asteroid in world.asteroids) {
                 drawAsteroid(asteroid)
             }
+            world.activeBoss?.let { boss ->
+                drawBoss(boss, world.totalTimeSec)
+            }
             if (!world.shipDestroyed) {
                 val shipScalePx = (size.width * 0.056f).coerceIn(30f, 68f)
                 drawSpaceship(
@@ -180,6 +192,8 @@ fun GameplayScreen(
                     bankAngleDeg = world.shipBankAngleDeg,
                     timeSec = world.totalTimeSec,
                     shipId = world.selectedShip.id,
+                    skin = world.selectedSkin,
+                    trail = world.selectedTrail,
                     shieldRemainingSec = world.activePowerUps.shieldRemainingSec,
                     magnetRemainingSec = world.activePowerUps.magnetRemainingSec,
                     doubleScoreRemainingSec = world.activePowerUps.doubleScoreRemainingSec,
@@ -191,7 +205,7 @@ fun GameplayScreen(
             drawContext.canvas.restore()
         }
 
-        // Top HUD
+        // Top HUD + Boss Health Bar
         if (world.phase == GamePhase.PLAYING || world.phase == GamePhase.PAUSED) {
             Column(
                 modifier = Modifier
@@ -205,7 +219,7 @@ fun GameplayScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    // Upper Left: Current Score & Survival Time
+                    // Upper Left: Current Score, Survival Time, Coins
                     Column(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -214,7 +228,7 @@ fun GameplayScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.hud_score_label),
+                            text = "${stringResource(R.string.hud_score_label)} • SEC ${world.campaignLevel}",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = NeonCyan
                         )
@@ -234,7 +248,7 @@ fun GameplayScreen(
                         )
                     }
 
-                    // Upper Center: Dynamic Spaceship Life Icons (2..4 based on selected ship)
+                    // Upper Center: Dynamic Spaceship Life Icons
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -292,10 +306,40 @@ fun GameplayScreen(
                     }
                 }
 
-                // Active Power-Up & Weapon Upgrade Duration Pills
+                // Active Boss Health Bar Overlay
+                world.activeBoss?.let { boss ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    BossHealthBarOverlay(
+                        boss = boss,
+                        campaignLevel = world.campaignLevel,
+                        modifier = Modifier.widthIn(max = 540.dp)
+                    )
+                }
+
+                // Boss Warning / Sector Cleared Banner
+                val announce = world.bossAnnouncementText
+                if (announce != null && world.bossAnnouncementSec > 0f) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    val isWarning = announce.startsWith("WARNING")
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = DeepNavy.copy(alpha = 0.88f),
+                        border = BorderStroke(1.5.dp, if (isWarning) WarningRed else StarGold)
+                    ) {
+                        Text(
+                            text = announce,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isWarning) WarningRed else StarGold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+
+                // Active Power-Up & Temporary Weapon Duration Pills
                 val active = world.activePowerUps
                 if (active.isShieldActive || active.isMagnetActive ||
-                    active.isDoubleScoreActive || active.isWeaponUpgraded
+                    active.isDoubleScoreActive || active.isTemporaryWeaponActive
                 ) {
                     Spacer(modifier = Modifier.height(8.dp))
                     FlowRow(
@@ -320,28 +364,48 @@ fun GameplayScreen(
                                 remainingSec = active.doubleScoreRemainingSec
                             )
                         }
-                        val activeWep = active.activeWeapon
-                        if (activeWep != null && active.weaponRemainingSec > 0f) {
+                        val tempWep = active.temporaryWeapon
+                        if (tempWep != null && active.temporaryWeaponRemainingSec > 0f) {
                             WeaponTimerPill(
-                                kind = activeWep,
-                                remainingSec = active.weaponRemainingSec
+                                weaponType = tempWep,
+                                level = world.activeWeaponLevel,
+                                remainingSec = active.temporaryWeaponRemainingSec
                             )
                         }
                     }
                 }
             }
 
-            // Dedicated SHOOT button on the right side for mobile controls
+            // Bottom Weapon Badge (left) & Dedicated SHOOT button (right)
             if (world.phase == GamePhase.PLAYING) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(end = 18.dp, bottom = 26.dp),
-                    contentAlignment = Alignment.BottomEnd
+                        .padding(start = 16.dp, end = 18.dp, bottom = 26.dp)
                 ) {
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .testTag("hud_weapon_badge"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = DeepNavy.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.45f))
+                    ) {
+                        Text(
+                            text = "${world.activeWeaponType.displayName} LV.${world.activeWeaponLevel}",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = NeonCyan,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                        )
+                    }
+
                     Box(
                         modifier = Modifier
+                            .align(Alignment.BottomEnd)
                             .size(76.dp)
                             .testTag("shoot_button")
                             .shadow(
@@ -522,7 +586,7 @@ fun GameplayScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(18.dp))
+                        Spacer(modifier = Modifier.height(16.dp))
 
                         Column(
                             modifier = Modifier
@@ -531,7 +595,7 @@ fun GameplayScreen(
                                 .background(CosmicIndigo.copy(alpha = 0.55f))
                                 .border(1.dp, ElectricBlue.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
                                 .padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             StatRow(
                                 label = stringResource(R.string.game_over_final_score),
@@ -554,13 +618,18 @@ fun GameplayScreen(
                                 highlight = StarGold
                             )
                             StatRow(
+                                label = stringResource(R.string.game_over_bosses_defeated),
+                                value = world.bossesDefeatedThisRun.toString(),
+                                highlight = ExplosionOrange
+                            )
+                            StatRow(
                                 label = stringResource(R.string.game_over_survival_time),
                                 value = formatSurvivalTime(world.survivalTimeSec),
                                 highlight = TextPrimary
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(22.dp))
+                        Spacer(modifier = Modifier.height(20.dp))
 
                         NeonArcadeButton(
                             text = stringResource(R.string.game_over_play_again),
