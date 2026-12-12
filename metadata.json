@@ -1,0 +1,6 @@
+{
+  "name": "Cosmic Breaker",
+  "description": "A neon futuristic 2D space survival arcade game. Dodge asteroids, collect golden stars and energy crystals, and activate shields, magnets, and score multipliers.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
