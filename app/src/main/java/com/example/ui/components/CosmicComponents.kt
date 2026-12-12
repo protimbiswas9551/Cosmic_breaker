@@ -495,3 +495,100 @@ fun CosmicTopBar(
         }
     }
 }
+
+@Composable
+fun ComboMultiplierBadge(
+    comboCount: Int,
+    comboMultiplier: Int,
+    comboTimerSec: Float,
+    announcementText: String?,
+    modifier: Modifier = Modifier
+) {
+    val tierColor = when {
+        comboMultiplier >= 10 -> WarningRed
+        comboMultiplier >= 5 -> MagnetMagenta
+        comboMultiplier >= 3 -> StarGold
+        comboMultiplier >= 2 -> NeonCyan
+        else -> ElectricBlue
+    }
+    val targetScale = if (comboMultiplier >= 2) 1.05f else 0.96f
+    val animScale by animateFloatAsState(
+        targetValue = targetScale,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = 450f),
+        label = "comboScale"
+    )
+    val timerFraction = (comboTimerSec / com.example.game.ComboSystem.COMBO_WINDOW_SEC).coerceIn(0f, 1f)
+
+    Column(
+        modifier = modifier.scale(animScale),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (announcementText != null) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = DeepNavy.copy(alpha = 0.92f),
+                border = BorderStroke(1.5.dp, tierColor),
+                modifier = Modifier.padding(bottom = 4.dp)
+            ) {
+                Text(
+                    text = announcementText,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = tierColor,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        if (comboCount > 0) {
+            Surface(
+                modifier = Modifier.testTag("hud_combo_badge"),
+                shape = RoundedCornerShape(12.dp),
+                color = DeepNavy.copy(alpha = 0.82f),
+                border = BorderStroke(1.2.dp, tierColor.copy(alpha = 0.85f))
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "${comboMultiplier}X COMBO",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = tierColor
+                        )
+                        Text(
+                            text = "$comboCount HITS",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = TextSecondary
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Box(
+                        modifier = Modifier
+                            .width(104.dp)
+                            .height(3.dp)
+                            .clip(RoundedCornerShape(2.dp))
+                            .background(Color.White.copy(alpha = 0.14f))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(timerFraction)
+                                .height(3.dp)
+                                .background(tierColor)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+

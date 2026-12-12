@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +24,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.RocketLaunch
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Stars
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -37,9 +48,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -62,6 +73,7 @@ import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.StarGold
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarningRed
 
 @Composable
 fun RewardsScreen(
@@ -77,6 +89,10 @@ fun RewardsScreen(
     BackHandler(onBack = onBack)
 
     val isSameDay = records.dailyDayEpoch == currentDayEpoch
+    val todaysMissions = MissionCatalog.dailyMissionsForEpoch(currentDayEpoch)
+    val unlockedAchievementsCount = AchievementId.entries.count { ach ->
+        records.achievementProgress(ach) >= ach.target
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -135,22 +151,37 @@ fun RewardsScreen(
                             color = NeonCyan
                         )
                         EconomyStat(
-                            label = "SPENT",
-                            value = "${records.totalCoinsSpent} C",
+                            label = "ACHIEVEMENTS",
+                            value = "$unlockedAchievementsCount / ${AchievementId.entries.size}",
                             color = CosmicPurple
                         )
                     }
                 }
 
-                SectionHeader(title = "DAILY MISSIONS", accent = NeonCyan)
-
-                MissionCatalog.dailyMissions.forEach { mission ->
-                    val progress = if (!isSameDay) 0 else when (mission.id) {
-                        "daily_asteroids" -> records.dailyAsteroids
-                        "daily_stars" -> records.dailyStars
-                        "daily_boss" -> records.dailyBosses
-                        else -> 0
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SectionHeader(title = "DAILY MISSIONS", accent = NeonCyan)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = TextSecondary,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "ROTATES EVERY 24H",
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = TextSecondary
+                        )
                     }
+                }
+
+                todaysMissions.forEach { mission ->
+                    val progress = records.dailyMissionProgress(mission.id, currentDayEpoch)
                     val claimed = isSameDay && (mission.id in records.claimedDailyMissionIds)
                     val ready = !claimed && progress >= mission.target
 
@@ -162,6 +193,7 @@ fun RewardsScreen(
                         claimed = claimed,
                         ready = ready,
                         accent = NeonCyan,
+                        icon = iconForDailyMission(mission.id),
                         buttonTestTag = "claim_${mission.id}",
                         onClaim = { onClaimDailyMission(mission.id) }
                     )
@@ -171,26 +203,19 @@ fun RewardsScreen(
                 SectionHeader(title = "CAREER ACHIEVEMENTS", accent = StarGold)
 
                 AchievementId.entries.forEach { ach ->
-                    val progress = when (ach) {
-                        AchievementId.FIRST_BLOOD -> records.totalAsteroidsDestroyed
-                        AchievementId.BOSS_SLAYER -> records.totalBossesDefeated
-                        AchievementId.STAR_COLLECTOR -> records.totalStarsLifetime
-                        AchievementId.SURVIVOR_60 -> (records.bestSurvivalMs / 1000L).toInt()
-                        AchievementId.FLEET_CAPTAIN -> records.unlockedShipIds.size
-                        AchievementId.MAX_ARMORY -> records.weaponLevels.values.maxOrNull() ?: 1
-                    }
-                    val targetNeeded = if (ach == AchievementId.MAX_ARMORY) 3 else ach.target
+                    val progress = records.achievementProgress(ach)
                     val claimed = ach in records.claimedAchievements
-                    val ready = !claimed && progress >= targetNeeded
+                    val ready = !claimed && progress >= ach.target
 
                     RewardProgressCard(
                         title = ach.title,
-                        subtitle = "${ach.description} (${progress.coerceAtMost(targetNeeded)}/$targetNeeded)",
+                        subtitle = "${ach.description} (${progress.coerceAtMost(ach.target)}/${ach.target})",
                         rewardCoins = ach.rewardCoins,
-                        fraction = (progress.toFloat() / targetNeeded.toFloat()).coerceIn(0f, 1f),
+                        fraction = (progress.toFloat() / ach.target.toFloat()).coerceIn(0f, 1f),
                         claimed = claimed,
                         ready = ready,
                         accent = StarGold,
+                        icon = iconForAchievement(ach),
                         buttonTestTag = "claim_${ach.name}",
                         onClaim = { onClaimAchievement(ach) }
                     )
@@ -236,6 +261,27 @@ fun RewardsScreen(
     }
 }
 
+private fun iconForDailyMission(id: String): ImageVector = when (id) {
+    "daily_asteroids" -> Icons.Default.Whatshot
+    "daily_stars" -> Icons.Default.Stars
+    "daily_score" -> Icons.Default.EmojiEvents
+    "daily_boss" -> Icons.Default.Warning
+    "daily_matches" -> Icons.Default.RocketLaunch
+    else -> Icons.Default.MonetizationOn
+}
+
+private fun iconForAchievement(ach: AchievementId): ImageVector = when (ach) {
+    AchievementId.FIRST_FLIGHT -> Icons.Default.RocketLaunch
+    AchievementId.ASTEROID_HUNTER -> Icons.Default.Whatshot
+    AchievementId.STAR_COLLECTOR -> Icons.Default.Stars
+    AchievementId.SURVIVOR -> Icons.Default.Timer
+    AchievementId.UNTOUCHABLE -> Icons.Default.Shield
+    AchievementId.BOSS_SLAYER -> Icons.Default.Warning
+    AchievementId.WEAPON_MASTER -> Icons.Default.Bolt
+    AchievementId.MILLIONAIRE -> Icons.Default.MonetizationOn
+    AchievementId.GALACTIC_CHAMPION -> Icons.Default.MilitaryTech
+}
+
 @Composable
 private fun EconomyStat(
     label: String,
@@ -261,7 +307,7 @@ private fun EconomyStat(
 private fun SectionHeader(title: String, accent: Color) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Icon(
-            imageVector = Icons.Default.EmojiEvents,
+            imageVector = Icons.Default.AutoAwesome,
             contentDescription = null,
             tint = accent,
             modifier = Modifier.size(18.dp)
@@ -284,6 +330,7 @@ private fun RewardProgressCard(
     claimed: Boolean,
     ready: Boolean,
     accent: Color,
+    icon: ImageVector,
     buttonTestTag: String,
     onClaim: () -> Unit
 ) {
@@ -301,6 +348,22 @@ private fun RewardProgressCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(CosmicIndigo.copy(alpha = 0.78f))
+                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (claimed) Icons.Default.CheckCircle else icon,
+                        contentDescription = null,
+                        tint = if (claimed) ExplosionOrange else accent,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = title,

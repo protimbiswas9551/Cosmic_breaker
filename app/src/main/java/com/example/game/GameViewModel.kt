@@ -43,7 +43,7 @@ class CosmicViewModel(
         )
 
     private var aspectRatio: Float = 0.5625f
-    private var hasRecordedCurrentGameOver = false
+    private var hasRecordedCurrentOutcome = false
     private var isShootButtonHeld = false
     private var latestRecords = CosmicRecords()
 
@@ -86,7 +86,7 @@ class CosmicViewModel(
 
     fun startMission() {
         audioController.playSfx(SoundEffect.BUTTON_TAP)
-        hasRecordedCurrentGameOver = false
+        hasRecordedCurrentOutcome = false
         isShootButtonHeld = false
         val rec = latestRecords
         engine.startNewGame(
@@ -101,9 +101,40 @@ class CosmicViewModel(
         audioController.setEngineActive(true)
     }
 
-    fun restartMission() {
+    fun startCampaignLevel(levelNumber: Int) {
+        val safeLevel = levelNumber.coerceIn(1, latestRecords.highestUnlockedCampaignLevel)
+        val levelSpec = CampaignCatalog.byNumber(safeLevel)
         audioController.playSfx(SoundEffect.BUTTON_TAP)
-        hasRecordedCurrentGameOver = false
+        hasRecordedCurrentOutcome = false
+        isShootButtonHeld = false
+        val rec = latestRecords
+        engine.startCampaignLevel(
+            levelSpec = levelSpec,
+            ship = ShipCatalog.byId(rec.selectedShipId),
+            skin = rec.selectedSkin,
+            trail = rec.selectedTrail,
+            equippedWeapon = rec.equippedWeapon,
+            weaponLevels = rec.weaponLevels
+        )
+        _worldState.value = engine.world
+        _currentScreen.value = ScreenRoute.GAMEPLAY
+        audioController.setEngineActive(true)
+    }
+
+    fun startNextCampaignLevel() {
+        val currentLv = engine.world.activeCampaignLevel?.levelNumber ?: 1
+        val nextLv = (currentLv + 1).coerceAtMost(10)
+        startCampaignLevel(nextLv)
+    }
+
+    fun restartMission() {
+        val currentCampaign = engine.world.activeCampaignLevel
+        if (engine.world.gameMode == GameMode.CAMPAIGN && currentCampaign != null) {
+            startCampaignLevel(currentCampaign.levelNumber)
+            return
+        }
+        audioController.playSfx(SoundEffect.BUTTON_TAP)
+        hasRecordedCurrentOutcome = false
         isShootButtonHeld = false
         val rec = latestRecords
         engine.startNewGame(
@@ -160,25 +191,61 @@ class CosmicViewModel(
         if (_currentScreen.value == ScreenRoute.GAMEPLAY) {
             val shouldFire = isShootButtonHeld || latestRecords.autoShootEnabled
             val result = engine.stepGame(dtSec, aspectRatio, shouldFire = shouldFire)
-            if (result.justEnded && !hasRecordedCurrentGameOver) {
-                hasRecordedCurrentGameOver = true
+            if ((result.justEnded || result.justWon) && !hasRecordedCurrentOutcome) {
+                hasRecordedCurrentOutcome = true
                 isShootButtonHeld = false
                 audioController.setEngineActive(false)
                 val finalWorld = engine.world
+                val dayEpoch = currentDayEpoch()
+
                 viewModelScope.launch {
-                    val isNewHigh = recordsRepository.recordMissionResult(
-                        score = finalWorld.score,
-                        starsCollected = finalWorld.starsCollected,
-                        survivalMs = (finalWorld.survivalTimeSec * 1000L).toLong(),
-                        coinsEarned = finalWorld.coinsEarnedThisRun,
-                        asteroidsDestroyed = finalWorld.asteroidsDestroyed,
-                        bossesDefeated = finalWorld.bossesDefeatedThisRun,
-                        campaignLevelReached = finalWorld.campaignLevel,
-                        currentDayEpoch = currentDayEpoch()
-                    )
-                    if (isNewHigh) {
-                        engine.markNewHighScore()
+                    val prevReady = latestRecords.readyRewardsCount(dayEpoch)
+                    if (result.justWon && finalWorld.activeCampaignLevel != null) {
+                        val levelSpec = finalWorld.activeCampaignLevel
+                        val clearResult = recordsRepository.recordCampaignVictory(
+                            levelNumber = levelSpec.levelNumber,
+                            starsEarned = finalWorld.campaignVictoryStars,
+                            baseRewardCoins = levelSpec.rewardCoins,
+                            damageTaken = finalWorld.damageTakenThisRun,
+                            score = finalWorld.score,
+                            starsCollected = finalWorld.starsCollected,
+                            survivalMs = (finalWorld.survivalTimeSec * 1000L).toLong(),
+                            coinsEarnedInRun = finalWorld.coinsEarnedThisRun,
+                            asteroidsDestroyed = finalWorld.asteroidsDestroyed,
+                            bossesDefeated = finalWorld.bossesDefeatedThisRun,
+                            maxComboMultiplier = finalWorld.maxComboThisRun,
+                            currentDayEpoch = dayEpoch
+                        )
+                        engine.applyVictoryRewardSummary(
+                            stars = finalWorld.campaignVictoryStars,
+                            rewardCoins = clearResult.coinsAwarded,
+                            isFirstClear = clearResult.isFirstClear
+                        )
+                        if (clearResult.isNewHighScore) {
+                            engine.markNewHighScore()
+                        }
                         _worldState.value = engine.world
+                    } else {
+                        val isNewHigh = recordsRepository.recordMissionResult(
+                            score = finalWorld.score,
+                            starsCollected = finalWorld.starsCollected,
+                            survivalMs = (finalWorld.survivalTimeSec * 1000L).toLong(),
+                            coinsEarned = finalWorld.coinsEarnedThisRun,
+                            asteroidsDestroyed = finalWorld.asteroidsDestroyed,
+                            bossesDefeated = finalWorld.bossesDefeatedThisRun,
+                            campaignLevelReached = finalWorld.campaignLevel,
+                            currentDayEpoch = dayEpoch,
+                            maxComboMultiplier = finalWorld.maxComboThisRun
+                        )
+                        if (isNewHigh) {
+                            engine.markNewHighScore()
+                            _worldState.value = engine.world
+                        }
+                    }
+
+                    val newReady = latestRecords.readyRewardsCount(dayEpoch)
+                    if (newReady > prevReady) {
+                        _rewardCelebration.value = "NEW REWARD UNLOCKED IN REWARDS CENTER!"
                     }
                 }
             }
@@ -203,6 +270,11 @@ class CosmicViewModel(
     fun setAutoShootEnabled(enabled: Boolean) {
         audioController.playSfx(SoundEffect.BUTTON_TAP)
         viewModelScope.launch { recordsRepository.setAutoShootEnabled(enabled) }
+    }
+
+    fun setScreenShakeEnabled(enabled: Boolean) {
+        audioController.playSfx(SoundEffect.BUTTON_TAP)
+        viewModelScope.launch { recordsRepository.setScreenShakeEnabled(enabled) }
     }
 
     fun selectShip(shipId: ShipId) {

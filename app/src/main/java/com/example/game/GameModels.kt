@@ -4,6 +4,7 @@ import kotlin.math.PI
 
 enum class ScreenRoute {
     MAIN_MENU,
+    CAMPAIGN_MAP,
     GAMEPLAY,
     SPACESHIP_HANGAR,
     WEAPON_ARMORY,
@@ -17,7 +18,13 @@ enum class GamePhase {
     IDLE,
     PLAYING,
     PAUSED,
+    VICTORY,
     GAME_OVER
+}
+
+enum class GameMode {
+    SURVIVAL,
+    CAMPAIGN
 }
 
 enum class ShipId {
@@ -110,8 +117,8 @@ enum class WeaponType(
 
     fun fireRateMultiplierForLevel(level: Int): Float = when (level.coerceIn(1, 3)) {
         1 -> 1.0f
-        2 -> 0.85f // 15% faster cooldown
-        else -> 0.72f // 28% faster cooldown
+        2 -> 0.85f
+        else -> 0.72f
     }
 
     fun upgradeCostForNextLevel(currentLevel: Int): Int? = when (currentLevel) {
@@ -255,6 +262,195 @@ object ShipCatalog {
     fun byId(id: ShipId): SpaceshipSpec = ships.firstOrNull { it.id == id } ?: ships.first()
 }
 
+enum class CampaignStage(
+    val number: Int,
+    val title: String,
+    val bgTopHex: Long,
+    val bgMidHex: Long,
+    val nebulaPrimaryHex: Long,
+    val accentHex: Long
+) {
+    OUTER_RIM(1, "STAGE 1 – THE OUTER RIM", 0xFF03050F, 0xFF0A1438, 0xFF2D7DFF, 0xFF00F0FF),
+    NEBULA_FRONTIER(2, "STAGE 2 – NEBULA FRONTIER", 0xFF0A0418, 0xFF241046, 0xFFEC4899, 0xFFE879F9),
+    LOST_GALAXY(3, "STAGE 3 – THE LOST GALAXY", 0xFF020F16, 0xFF082E3A, 0xFF10B981, 0xFF34D399),
+    FINAL_ENCOUNTER(4, "STAGE 4 – THE FINAL ENCOUNTER", 0xFF15040A, 0xFF330A18, 0xFFFF3B5C, 0xFFFFD147)
+}
+
+data class CampaignLevelSpec(
+    val levelNumber: Int,
+    val name: String,
+    val stage: CampaignStage,
+    val objectiveText: String,
+    val targetScore: Int,
+    val targetSurvivalSec: Float,
+    val targetAsteroids: Int = 0,
+    val bossKind: BossKind? = null,
+    val twoStarScore: Int,
+    val threeStarScore: Int,
+    val rewardCoins: Int,
+    val speedMultiplier: Float,
+    val swayIntensity: Float,
+    val spawnRateMultiplier: Float
+)
+
+object CampaignCatalog {
+    val levels: List<CampaignLevelSpec> = listOf(
+        CampaignLevelSpec(
+            levelNumber = 1,
+            name = "First Contact",
+            stage = CampaignStage.OUTER_RIM,
+            objectiveText = "Score 140 pts & survive 25s in the Outer Rim.",
+            targetScore = 140,
+            targetSurvivalSec = 25f,
+            targetAsteroids = 4,
+            twoStarScore = 240,
+            threeStarScore = 360,
+            rewardCoins = 40,
+            speedMultiplier = 0.95f,
+            swayIntensity = 0.3f,
+            spawnRateMultiplier = 0.95f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 2,
+            name = "Asteroid Field",
+            stage = CampaignStage.OUTER_RIM,
+            objectiveText = "Shatter 12 asteroids & reach 220 pts.",
+            targetScore = 220,
+            targetSurvivalSec = 28f,
+            targetAsteroids = 12,
+            twoStarScore = 360,
+            threeStarScore = 540,
+            rewardCoins = 50,
+            speedMultiplier = 1.08f,
+            swayIntensity = 0.5f,
+            spawnRateMultiplier = 1.15f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 3,
+            name = "Meteor Storm",
+            stage = CampaignStage.OUTER_RIM,
+            objectiveText = "Survive the storm & defeat Iron Dreadnought.",
+            targetScore = 320,
+            targetSurvivalSec = 24f,
+            bossKind = BossKind.IRON_DREADNOUGHT,
+            twoStarScore = 650,
+            threeStarScore = 900,
+            rewardCoins = 75,
+            speedMultiplier = 1.18f,
+            swayIntensity = 0.8f,
+            spawnRateMultiplier = 1.22f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 4,
+            name = "Cosmic Turbulence",
+            stage = CampaignStage.NEBULA_FRONTIER,
+            objectiveText = "Navigate swaying plasma rocks for 35s (350 pts).",
+            targetScore = 350,
+            targetSurvivalSec = 35f,
+            targetAsteroids = 16,
+            twoStarScore = 540,
+            threeStarScore = 760,
+            rewardCoins = 65,
+            speedMultiplier = 1.24f,
+            swayIntensity = 1.35f,
+            spawnRateMultiplier = 1.25f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 5,
+            name = "Enemy Territory",
+            stage = CampaignStage.NEBULA_FRONTIER,
+            objectiveText = "Infiltrate the frontier & defeat Void Sentinel.",
+            targetScore = 400,
+            targetSurvivalSec = 22f,
+            bossKind = BossKind.VOID_SENTINEL,
+            twoStarScore = 920,
+            threeStarScore = 1250,
+            rewardCoins = 90,
+            speedMultiplier = 1.28f,
+            swayIntensity = 1.1f,
+            spawnRateMultiplier = 1.28f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 6,
+            name = "Dark Nebula",
+            stage = CampaignStage.NEBULA_FRONTIER,
+            objectiveText = "Shatter magma cores & defeat Crimson Leviathan.",
+            targetScore = 500,
+            targetSurvivalSec = 24f,
+            bossKind = BossKind.CRIMSON_LEVIATHAN,
+            twoStarScore = 1250,
+            threeStarScore = 1650,
+            rewardCoins = 110,
+            speedMultiplier = 1.35f,
+            swayIntensity = 1.25f,
+            spawnRateMultiplier = 1.35f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 7,
+            name = "Deep Space",
+            stage = CampaignStage.LOST_GALAXY,
+            objectiveText = "Survive 42s in deep space & score 600 pts.",
+            targetScore = 600,
+            targetSurvivalSec = 42f,
+            targetAsteroids = 22,
+            twoStarScore = 850,
+            threeStarScore = 1150,
+            rewardCoins = 95,
+            speedMultiplier = 1.42f,
+            swayIntensity = 1.45f,
+            spawnRateMultiplier = 1.40f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 8,
+            name = "Galactic Assault",
+            stage = CampaignStage.LOST_GALAXY,
+            objectiveText = "Break the matrix & defeat Chrono Vortex.",
+            targetScore = 650,
+            targetSurvivalSec = 24f,
+            bossKind = BossKind.CHRONO_VORTEX,
+            twoStarScore = 1650,
+            threeStarScore = 2100,
+            rewardCoins = 125,
+            speedMultiplier = 1.48f,
+            swayIntensity = 1.40f,
+            spawnRateMultiplier = 1.42f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 9,
+            name = "The Final Frontier",
+            stage = CampaignStage.LOST_GALAXY,
+            objectiveText = "Overcome Omega Obliterator at the galaxy edge.",
+            targetScore = 750,
+            targetSurvivalSec = 24f,
+            bossKind = BossKind.OMEGA_OBLITERATOR,
+            twoStarScore = 2100,
+            threeStarScore = 2650,
+            rewardCoins = 150,
+            speedMultiplier = 1.56f,
+            swayIntensity = 1.55f,
+            spawnRateMultiplier = 1.50f
+        ),
+        CampaignLevelSpec(
+            levelNumber = 10,
+            name = "Cosmic Overlord",
+            stage = CampaignStage.FINAL_ENCOUNTER,
+            objectiveText = "FINAL BOSS: Defeat the Cosmic Overlord Flagship!",
+            targetScore = 900,
+            targetSurvivalSec = 20f,
+            bossKind = BossKind.COSMIC_OVERLORD,
+            twoStarScore = 2800,
+            threeStarScore = 3600,
+            rewardCoins = 250,
+            speedMultiplier = 1.65f,
+            swayIntensity = 1.6f,
+            spawnRateMultiplier = 1.45f
+        )
+    )
+
+    fun byNumber(levelNumber: Int): CampaignLevelSpec =
+        levels.firstOrNull { it.levelNumber == levelNumber } ?: levels.first()
+}
+
 enum class BossKind(
     val displayName: String,
     val subtitle: String,
@@ -266,7 +462,8 @@ enum class BossKind(
     VOID_SENTINEL("VOID SENTINEL", "Alien Tripod Mech", 76f, 65, 550),
     CRIMSON_LEVIATHAN("CRIMSON LEVIATHAN", "Magma Siege Cruiser", 110f, 85, 800),
     CHRONO_VORTEX("CHRONO VORTEX", "Cosmic Matrix Core", 148f, 110, 1100),
-    OMEGA_OBLITERATOR("OMEGA OBLITERATOR", "Quantum Titan Flagship", 195f, 150, 1500)
+    OMEGA_OBLITERATOR("OMEGA OBLITERATOR", "Quantum Titan Flagship", 195f, 150, 1500),
+    COSMIC_OVERLORD("COSMIC OVERLORD", "Supreme Galaxy Destroyer", 250f, 250, 2200)
 }
 
 data class BossEntity(
@@ -279,7 +476,7 @@ data class BossEntity(
     val radiusW: Float,
     val hp: Float,
     val maxHp: Float,
-    val phase: Int, // 1 or 2
+    val phase: Int,
     val attackTimerSec: Float,
     val attackPatternIndex: Int,
     val hitFlashSec: Float,
@@ -488,11 +685,29 @@ data class DailyMissionSpec(
 )
 
 object MissionCatalog {
-    val dailyMissions = listOf(
-        DailyMissionSpec("daily_asteroids", "Shatter 25 Asteroids", 25, 50),
-        DailyMissionSpec("daily_stars", "Collect 25 Golden Stars", 25, 45),
-        DailyMissionSpec("daily_boss", "Defeat 1 Sector Boss", 1, 80)
+    val allDailyMissions: List<DailyMissionSpec> = listOf(
+        DailyMissionSpec("daily_asteroids", "Destroy 20 asteroids", 20, 45),
+        DailyMissionSpec("daily_stars", "Collect 15 golden stars", 15, 40),
+        DailyMissionSpec("daily_score", "Earn 300 points in one run", 300, 50),
+        DailyMissionSpec("daily_boss", "Defeat 1 sector boss", 1, 80),
+        DailyMissionSpec("daily_matches", "Play 3 matches", 3, 45),
+        DailyMissionSpec("daily_coins", "Collect 50 coins", 50, 55)
     )
+
+    /**
+     * Rotates 3 distinct daily missions every 24h deterministically by epoch day.
+     */
+    fun dailyMissionsForEpoch(dayEpoch: Long): List<DailyMissionSpec> {
+        val total = allDailyMissions.size
+        val start = ((dayEpoch % total) + total).toInt() % total
+        return listOf(
+            allDailyMissions[start],
+            allDailyMissions[(start + 2) % total],
+            allDailyMissions[(start + 4) % total]
+        )
+    }
+
+    fun byId(id: String): DailyMissionSpec? = allDailyMissions.firstOrNull { it.id == id }
 }
 
 enum class AchievementId(
@@ -501,16 +716,46 @@ enum class AchievementId(
     val target: Int,
     val rewardCoins: Int
 ) {
-    FIRST_BLOOD("Asteroid Hunter", "Destroy 15 asteroids in combat", 15, 35),
-    BOSS_SLAYER("Boss Breaker", "Defeat your first Sector Boss", 1, 75),
-    STAR_COLLECTOR("Star Gatherer", "Collect 80 golden stars", 80, 60),
-    SURVIVOR_60("Deep Space Survivor", "Survive 60 seconds in a single run", 60, 70),
-    FLEET_CAPTAIN("Fleet Captain", "Unlock 3 different spaceships", 3, 100),
-    MAX_ARMORY("Master Gunner", "Upgrade any weapon to Level 3", 1, 90)
+    FIRST_FLIGHT("First Flight", "Play your first mission in space", 1, 25),
+    ASTEROID_HUNTER("Asteroid Hunter", "Destroy 50 asteroids across runs", 50, 50),
+    STAR_COLLECTOR("Star Collector", "Collect 100 golden stars", 100, 65),
+    SURVIVOR("Survivor", "Survive for 5 minutes total in space", 300, 85),
+    UNTOUCHABLE("Untouchable", "Complete a campaign level without taking damage", 1, 90),
+    BOSS_SLAYER("Boss Slayer", "Defeat your first enemy boss", 1, 80),
+    WEAPON_MASTER("Weapon Master", "Reach maximum Level 3 on any weapon", 3, 100),
+    MILLIONAIRE("Millionaire", "Accumulate 1,000 Cosmic Coins earned", 1000, 150),
+    GALACTIC_CHAMPION("Galactic Champion", "Complete all 10 levels of the Campaign", 1, 250)
+}
+
+object ComboSystem {
+    const val COMBO_WINDOW_SEC = 3.2f
+
+    fun multiplierForCount(comboCount: Int): Int = when {
+        comboCount >= 20 -> 10
+        comboCount >= 10 -> 5
+        comboCount >= 5 -> 3
+        comboCount >= 2 -> 2
+        else -> 1
+    }
+
+    fun announcementForMultiplier(multiplier: Int): String? = when (multiplier) {
+        2 -> "DOUBLE COMBO! 2X"
+        3 -> "TRIPLE COMBO! 3X"
+        5 -> "MEGA COMBO! 5X"
+        10 -> "LEGENDARY COMBO! 10X"
+        else -> null
+    }
 }
 
 data class GameWorldState(
     val phase: GamePhase = GamePhase.IDLE,
+    val gameMode: GameMode = GameMode.SURVIVAL,
+    val activeCampaignLevel: CampaignLevelSpec? = null,
+    val campaignBossSpawned: Boolean = false,
+    val campaignVictoryStars: Int = 0,
+    val campaignVictoryFirstClear: Boolean = false,
+    val campaignVictoryRewardCoins: Int = 0,
+    val damageTakenThisRun: Int = 0,
     val selectedShip: SpaceshipSpec = ShipCatalog.ships.first(),
     val selectedSkin: ShipSkin = ShipSkin.CYBER_DEFAULT,
     val selectedTrail: EngineTrail = EngineTrail.PLASMA_CYAN,
@@ -522,6 +767,9 @@ data class GameWorldState(
     val shipHitRadiusW: Float = 0.040f,
     val invulnerableSec: Float = 0f,
     val screenShakeSec: Float = 0f,
+    val screenShakeIntensity: Float = 0f,
+    val screenFlashAlpha: Float = 0f,
+    val slowMoSec: Float = 0f,
     val shipDestroyed: Boolean = false,
     val lives: Int = 3,
     val maxLives: Int = 3,
@@ -533,6 +781,12 @@ data class GameWorldState(
     val campaignLevel: Int = 1,
     val survivalTimeSec: Float = 0f,
     val difficultyLevel: Int = 1,
+    val comboCount: Int = 0,
+    val comboMultiplier: Int = 1,
+    val comboTimerSec: Float = 0f,
+    val maxComboThisRun: Int = 0,
+    val comboAnnouncementText: String? = null,
+    val comboAnnouncementSec: Float = 0f,
     val activePowerUps: ActivePowerUps = ActivePowerUps(),
     val isNewHighScore: Boolean = false,
     val activeBoss: BossEntity? = null,

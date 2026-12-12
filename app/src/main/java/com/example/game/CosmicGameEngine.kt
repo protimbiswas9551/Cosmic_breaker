@@ -9,7 +9,7 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * Pure Kotlin 2D space survival, boss battle, and weapon progression engine.
+ * Pure Kotlin 2D space survival, campaign, boss battle, combo, and weapon progression engine.
  * Operates in normalized screen coordinates [0..1] for width-independent scaling and unit-testability.
  */
 class CosmicGameEngine(
@@ -107,7 +107,9 @@ class CosmicGameEngine(
         skin: ShipSkin = world.selectedSkin,
         trail: EngineTrail = world.selectedTrail,
         equippedWeapon: WeaponType = world.equippedWeapon,
-        weaponLevels: Map<WeaponType, Int> = world.weaponLevels
+        weaponLevels: Map<WeaponType, Int> = world.weaponLevels,
+        gameMode: GameMode = GameMode.SURVIVAL,
+        campaignLevelSpec: CampaignLevelSpec? = null
     ) {
         asteroidSpawnTimer = 0.75f
         collectibleSpawnTimer = 0.9f
@@ -122,9 +124,17 @@ class CosmicGameEngine(
         targetShipX = 0.5f
 
         val startingShield = if (ship.id == ShipId.ECLIPSE) 4.0f else 0f
+        val effectiveCampaignLv = campaignLevelSpec?.levelNumber ?: 1
 
         world = world.copy(
             phase = GamePhase.PLAYING,
+            gameMode = gameMode,
+            activeCampaignLevel = campaignLevelSpec,
+            campaignBossSpawned = false,
+            campaignVictoryStars = 0,
+            campaignVictoryFirstClear = false,
+            campaignVictoryRewardCoins = 0,
+            damageTakenThisRun = 0,
             selectedShip = ship,
             selectedSkin = skin,
             selectedTrail = trail,
@@ -136,6 +146,9 @@ class CosmicGameEngine(
             shipHitRadiusW = ship.hitRadiusW,
             invulnerableSec = 0f,
             screenShakeSec = 0f,
+            screenShakeIntensity = 0f,
+            screenFlashAlpha = 0f,
+            slowMoSec = 0f,
             shipDestroyed = false,
             lives = ship.maxLives,
             maxLives = ship.maxLives,
@@ -144,14 +157,20 @@ class CosmicGameEngine(
             coinsEarnedThisRun = 0,
             asteroidsDestroyed = 0,
             bossesDefeatedThisRun = 0,
-            campaignLevel = 1,
+            campaignLevel = effectiveCampaignLv,
             survivalTimeSec = 0f,
             difficultyLevel = 1,
+            comboCount = 0,
+            comboMultiplier = 1,
+            comboTimerSec = 0f,
+            maxComboThisRun = 0,
+            comboAnnouncementText = null,
+            comboAnnouncementSec = 0f,
             activePowerUps = ActivePowerUps(shieldRemainingSec = startingShield),
             isNewHighScore = false,
             activeBoss = null,
-            bossAnnouncementText = null,
-            bossAnnouncementSec = 0f,
+            bossAnnouncementText = campaignLevelSpec?.let { "LEVEL ${it.levelNumber}: ${it.name.uppercase()}" },
+            bossAnnouncementSec = if (campaignLevelSpec != null) 2.2f else 0f,
             enemyProjectiles = emptyList(),
             bossWarnings = emptyList(),
             lasers = emptyList(),
@@ -161,6 +180,33 @@ class CosmicGameEngine(
             weaponUpgrades = emptyList(),
             particles = emptyList(),
             floatingTexts = emptyList()
+        )
+    }
+
+    fun startCampaignLevel(
+        levelSpec: CampaignLevelSpec,
+        ship: SpaceshipSpec = world.selectedShip,
+        skin: ShipSkin = world.selectedSkin,
+        trail: EngineTrail = world.selectedTrail,
+        equippedWeapon: WeaponType = world.equippedWeapon,
+        weaponLevels: Map<WeaponType, Int> = world.weaponLevels
+    ) {
+        startNewGame(
+            ship = ship,
+            skin = skin,
+            trail = trail,
+            equippedWeapon = equippedWeapon,
+            weaponLevels = weaponLevels,
+            gameMode = GameMode.CAMPAIGN,
+            campaignLevelSpec = levelSpec
+        )
+    }
+
+    fun applyVictoryRewardSummary(stars: Int, rewardCoins: Int, isFirstClear: Boolean) {
+        world = world.copy(
+            campaignVictoryStars = stars,
+            campaignVictoryRewardCoins = rewardCoins,
+            campaignVictoryFirstClear = isFirstClear
         )
     }
 
@@ -180,11 +226,22 @@ class CosmicGameEngine(
         val ship = world.selectedShip
         world = world.copy(
             phase = GamePhase.IDLE,
+            gameMode = GameMode.SURVIVAL,
+            activeCampaignLevel = null,
             shipX = 0.5f,
             shipBankAngleDeg = 0f,
             shipDestroyed = false,
             lives = ship.maxLives,
             maxLives = ship.maxLives,
+            comboCount = 0,
+            comboMultiplier = 1,
+            comboTimerSec = 0f,
+            comboAnnouncementText = null,
+            comboAnnouncementSec = 0f,
+            screenShakeSec = 0f,
+            screenShakeIntensity = 0f,
+            screenFlashAlpha = 0f,
+            slowMoSec = 0f,
             activeBoss = null,
             bossAnnouncementText = null,
             bossAnnouncementSec = 0f,
@@ -221,6 +278,9 @@ class CosmicGameEngine(
 
         val newBolts = mutableListOf<LaserBolt>()
         val spawnY = world.shipY - 0.048f
+
+        var recoilShakeSec = world.screenShakeSec
+        var recoilIntensity = world.screenShakeIntensity
 
         when (weapon) {
             WeaponType.BASIC_LASER -> {
@@ -327,6 +387,8 @@ class CosmicGameEngine(
                         shipId = ship.id
                     )
                 )
+                recoilShakeSec = maxOf(recoilShakeSec, 0.08f)
+                recoilIntensity = maxOf(recoilIntensity, 0.22f)
                 onSoundEffect(SoundEffect.ENERGY_BLAST_SHOOT)
             }
 
@@ -350,6 +412,8 @@ class CosmicGameEngine(
                         )
                     )
                 }
+                recoilShakeSec = maxOf(recoilShakeSec, 0.08f)
+                recoilIntensity = maxOf(recoilIntensity, 0.24f)
                 onSoundEffect(SoundEffect.MISSILE_LAUNCH)
             }
         }
@@ -366,7 +430,9 @@ class CosmicGameEngine(
 
         world = world.copy(
             lasers = world.lasers + newBolts,
-            particles = particles
+            particles = particles,
+            screenShakeSec = recoilShakeSec,
+            screenShakeIntensity = recoilIntensity
         )
         return true
     }
@@ -386,12 +452,19 @@ class CosmicGameEngine(
         val updatedNebulae = stepNebulae(world.nebulae, dt)
         val updatedPlanets = stepPlanets(world.planets, dt)
         val updatedParticles = stepParticles(world.particles, dt)
+        val updatedTexts = stepFloatingTexts(world.floatingTexts, dt)
+        val nextShake = (world.screenShakeSec - dt).coerceAtLeast(0f)
+        val nextFlash = (world.screenFlashAlpha - dt * 1.6f).coerceAtLeast(0f)
 
         world = world.copy(
             bgStars = updatedStars,
             nebulae = updatedNebulae,
             planets = updatedPlanets,
             particles = updatedParticles,
+            floatingTexts = updatedTexts,
+            screenShakeSec = nextShake,
+            screenShakeIntensity = if (nextShake > 0f) world.screenShakeIntensity else 0f,
+            screenFlashAlpha = nextFlash,
             totalTimeSec = nextTime
         )
     }
@@ -403,51 +476,66 @@ class CosmicGameEngine(
     ): GameStepResult {
         val dt = dtRaw.coerceIn(0.001f, 0.05f)
         if (world.phase != GamePhase.PLAYING) {
-            if (world.phase == GamePhase.GAME_OVER || world.phase == GamePhase.IDLE) {
+            if (world.phase == GamePhase.GAME_OVER || world.phase == GamePhase.VICTORY || world.phase == GamePhase.IDLE) {
                 stepAmbient(dt)
             }
-            return GameStepResult(justEnded = false)
+            return GameStepResult(justEnded = false, justWon = false)
         }
+
+        val nextSlowMo = (world.slowMoSec - dt).coerceAtLeast(0f)
+        val simDt = if (world.slowMoSec > 0f) dt * 0.35f else dt
 
         val safeAspect = aspectRatio.coerceIn(0.35f, 2.2f)
         val ship = world.selectedShip
-        val newSurvivalSec = world.survivalTimeSec + dt
+        val campaignSpec = world.activeCampaignLevel
+        val isCampaign = world.gameMode == GameMode.CAMPAIGN && campaignSpec != null
+
+        val newSurvivalSec = world.survivalTimeSec + simDt
         val newTotalTimeSec = world.totalTimeSec + dt
 
-        fireCooldownTimer = (fireCooldownTimer - dt).coerceAtLeast(0f)
+        fireCooldownTimer = (fireCooldownTimer - simDt).coerceAtLeast(0f)
         if (shouldFire && fireCooldownTimer <= 0f) {
             fireLaserOnce()
         }
 
-        val difficultyLevel = when {
-            newSurvivalSec < 20f -> 1
-            newSurvivalSec < 40f -> 2
-            newSurvivalSec < 60f -> 3
-            else -> 4 + ((newSurvivalSec - 60f) / 25f).toInt()
+        val difficultyLevel = if (isCampaign && campaignSpec != null) {
+            campaignSpec.levelNumber
+        } else {
+            when {
+                newSurvivalSec < 20f -> 1
+                newSurvivalSec < 40f -> 2
+                newSurvivalSec < 60f -> 3
+                else -> 4 + ((newSurvivalSec - 60f) / 25f).toInt()
+            }
         }
-        val speedMultiplier = when {
-            newSurvivalSec < 20f -> 1.0f + (newSurvivalSec / 20f) * 0.14f
-            newSurvivalSec < 40f -> 1.15f + ((newSurvivalSec - 20f) / 20f) * 0.25f
-            newSurvivalSec < 60f -> 1.40f + ((newSurvivalSec - 40f) / 20f) * 0.25f
-            else -> (1.65f + ((newSurvivalSec - 60f) / 60f) * 0.45f).coerceAtMost(2.55f)
+
+        val speedMultiplier = if (isCampaign && campaignSpec != null) {
+            campaignSpec.speedMultiplier + (newSurvivalSec / 60f) * 0.16f
+        } else {
+            when {
+                newSurvivalSec < 20f -> 1.0f + (newSurvivalSec / 20f) * 0.14f
+                newSurvivalSec < 40f -> 1.15f + ((newSurvivalSec - 20f) / 20f) * 0.25f
+                newSurvivalSec < 60f -> 1.40f + ((newSurvivalSec - 40f) / 20f) * 0.25f
+                else -> (1.65f + ((newSurvivalSec - 60f) / 60f) * 0.45f).coerceAtMost(2.55f)
+            }
         }
 
         // Smooth ship tracking & banking
         val margin = 0.075f
         val prevShipX = world.shipX
         val trackRate = (22f * ship.speedMultiplier).coerceIn(14f, 32f)
-        val newShipX = (prevShipX + (targetShipX - prevShipX) * (dt * trackRate).coerceAtMost(1f))
+        val newShipX = (prevShipX + (targetShipX - prevShipX) * (simDt * trackRate).coerceAtMost(1f))
             .coerceIn(margin, 1f - margin)
-        val shipVx = (newShipX - prevShipX) / dt
+        val shipVx = (newShipX - prevShipX) / simDt.coerceAtLeast(0.0005f)
         val targetBank = (shipVx * 18f).coerceIn(-22f, 22f)
-        val newBank = world.shipBankAngleDeg + (targetBank - world.shipBankAngleDeg) * (dt * 12f).coerceAtMost(1f)
+        val newBank = world.shipBankAngleDeg + (targetBank - world.shipBankAngleDeg) * (simDt * 12f).coerceAtMost(1f)
 
         // Power-up & temporary weapon timers
-        val nextTempWeaponRem = (world.activePowerUps.temporaryWeaponRemainingSec - dt).coerceAtLeast(0f)
+        val nextTempWeaponRem = (world.activePowerUps.temporaryWeaponRemainingSec - simDt).coerceAtLeast(0f)
         var activePowerUps = ActivePowerUps(
-            shieldRemainingSec = (world.activePowerUps.shieldRemainingSec - dt).coerceAtLeast(0f),
-            magnetRemainingSec = (world.activePowerUps.magnetRemainingSec - dt).coerceAtLeast(0f),
-            doubleScoreRemainingSec = (world.activePowerUps.doubleScoreRemainingSec - dt).coerceAtLeast(0f),
+            shieldRemainingSec = (world.activePowerUps.shieldRemainingSec - simDt).coerceAtLeast(0f),
+            magnetRemainingSec = (world.activePowerUps.magnetRemainingSec - simDt).coerceAtLeast(0f),
+            doubleScoreRemainingSec = (world.activePowerUps.doubleScoreRemainingSec - simDt).coerceAtLeast(0f),
             temporaryWeapon = if (nextTempWeaponRem > 0f) world.activePowerUps.temporaryWeapon else null,
             temporaryWeaponRemainingSec = nextTempWeaponRem
         )
@@ -475,19 +563,40 @@ class CosmicGameEngine(
             )
         }
 
-        val invulnerableSec = (world.invulnerableSec - dt).coerceAtLeast(0f)
-        var nextShake = (world.screenShakeSec - dt).coerceAtLeast(0f)
+        val invulnerableSec = (world.invulnerableSec - simDt).coerceAtLeast(0f)
+        var nextShakeSec = (world.screenShakeSec - dt).coerceAtLeast(0f)
+        var nextShakeIntensity = if (nextShakeSec > 0f) world.screenShakeIntensity else 0f
+        var nextFlashAlpha = (world.screenFlashAlpha - dt * 1.8f).coerceAtLeast(0f)
+        var nextSlowMoOut = nextSlowMo
+
+        fun raiseShake(durationSec: Float, intensity: Float) {
+            if (durationSec > nextShakeSec) nextShakeSec = durationSec
+            if (intensity > nextShakeIntensity) nextShakeIntensity = intensity
+        }
+
         val nextBossAnnSec = (world.bossAnnouncementSec - dt).coerceAtLeast(0f)
         var bossAnnouncement = if (nextBossAnnSec > 0f) world.bossAnnouncementText else null
 
+        // Combo timers
+        var comboCount = world.comboCount
+        var comboMultiplier = world.comboMultiplier
+        var comboTimerSec = (world.comboTimerSec - simDt).coerceAtLeast(0f)
+        var maxComboThisRun = world.maxComboThisRun
+        if (comboCount > 0 && comboTimerSec <= 0f) {
+            comboCount = 0
+            comboMultiplier = 1
+        }
+        var comboAnnSec = (world.comboAnnouncementSec - dt).coerceAtLeast(0f)
+        var comboAnnText = if (comboAnnSec > 0f) world.comboAnnouncementText else null
+
         // Background layers
         val bgSpeedBoost = 1f + (speedMultiplier - 1f) * 0.55f
-        val updatedStars = stepStars(world.bgStars, dt, bgSpeedBoost)
-        val updatedNebulae = stepNebulae(world.nebulae, dt)
-        val updatedPlanets = stepPlanets(world.planets, dt)
+        val updatedStars = stepStars(world.bgStars, simDt, bgSpeedBoost)
+        val updatedNebulae = stepNebulae(world.nebulae, simDt)
+        val updatedPlanets = stepPlanets(world.planets, simDt)
 
         // Custom Engine Trail exhaust particles
-        exhaustTimer -= dt
+        exhaustTimer -= simDt
         if (exhaustTimer <= 0f) {
             exhaustTimer = 0.028f
             val spread = (random.nextFloat() - 0.5f) * 0.016f
@@ -520,7 +629,7 @@ class CosmicGameEngine(
         // Survival passive score & milestone coin rewards
         var scoreGain = 0
         var coinsGain = 0
-        survivalScoreTimer += dt
+        survivalScoreTimer += simDt
         if (survivalScoreTimer >= 0.5f) {
             survivalScoreTimer -= 0.5f
             scoreGain += if (activePowerUps.isDoubleScoreActive) 2 else 1
@@ -549,73 +658,125 @@ class CosmicGameEngine(
             )
         }
 
-        // Boss Spawning on Campaign/Survival Milestones
+        // Boss Spawning (Campaign Bosses OR Survival Milestone Bosses)
         var activeBoss = world.activeBoss
         var campaignLevel = world.campaignLevel
+        var campaignBossSpawned = world.campaignBossSpawned
         var bossAnnSecOut = nextBossAnnSec
 
-        if (activeBoss == null && newSurvivalSec >= nextBossSpawnSec) {
-            val bossKinds = BossKind.entries
-            val kind = bossKinds[(campaignLevel - 1) % bossKinds.size]
-            val cycleMultiplier = 1f + ((campaignLevel - 1) / bossKinds.size) * 0.45f
-            val bossHp = kind.baseHp * cycleMultiplier
+        if (isCampaign && campaignSpec != null) {
+            val bossKind = campaignSpec.bossKind
+            val bossTriggerSec = if (campaignSpec.levelNumber == 10) 3.5f else 11.0f
+            if (bossKind != null && activeBoss == null && !campaignBossSpawned && newSurvivalSec >= bossTriggerSec) {
+                campaignBossSpawned = true
+                val bossHp = bossKind.baseHp
+                activeBoss = BossEntity(
+                    id = nextEntityId++,
+                    kind = bossKind,
+                    x = 0.5f,
+                    y = -0.14f,
+                    targetY = 0.19f,
+                    vx = 0.17f + (campaignSpec.levelNumber * 0.015f),
+                    radiusW = if (bossKind == BossKind.COSMIC_OVERLORD) 0.145f else 0.125f,
+                    hp = bossHp,
+                    maxHp = bossHp,
+                    phase = 1,
+                    attackTimerSec = 1.5f,
+                    attackPatternIndex = 0,
+                    hitFlashSec = 0f,
+                    ageSec = 0f
+                )
+                bossAnnouncement = if (bossKind == BossKind.COSMIC_OVERLORD) {
+                    "FINAL BOSS: ${bossKind.displayName}"
+                } else {
+                    "WARNING: ${bossKind.displayName}"
+                }
+                bossAnnSecOut = 2.6f
+                raiseShake(0.22f, 0.52f)
+                onSoundEffect(SoundEffect.BOSS_WARNING)
+            }
+        } else {
+            if (activeBoss == null && newSurvivalSec >= nextBossSpawnSec) {
+                val bossKinds = BossKind.entries
+                val kind = bossKinds[(campaignLevel - 1) % bossKinds.size]
+                val cycleMultiplier = 1f + ((campaignLevel - 1) / bossKinds.size) * 0.45f
+                val bossHp = kind.baseHp * cycleMultiplier
 
-            activeBoss = BossEntity(
-                id = nextEntityId++,
-                kind = kind,
-                x = 0.5f,
-                y = -0.14f,
-                targetY = 0.19f,
-                vx = 0.16f + (campaignLevel * 0.02f).coerceAtMost(0.14f),
-                radiusW = 0.125f,
-                hp = bossHp,
-                maxHp = bossHp,
-                phase = 1,
-                attackTimerSec = 1.6f,
-                attackPatternIndex = 0,
-                hitFlashSec = 0f,
-                ageSec = 0f
-            )
-            bossAnnouncement = "WARNING: ${kind.displayName}"
-            bossAnnSecOut = 2.4f
-            onSoundEffect(SoundEffect.BOSS_WARNING)
+                activeBoss = BossEntity(
+                    id = nextEntityId++,
+                    kind = kind,
+                    x = 0.5f,
+                    y = -0.14f,
+                    targetY = 0.19f,
+                    vx = 0.16f + (campaignLevel * 0.02f).coerceAtMost(0.14f),
+                    radiusW = if (kind == BossKind.COSMIC_OVERLORD) 0.145f else 0.125f,
+                    hp = bossHp,
+                    maxHp = bossHp,
+                    phase = 1,
+                    attackTimerSec = 1.6f,
+                    attackPatternIndex = 0,
+                    hitFlashSec = 0f,
+                    ageSec = 0f
+                )
+                bossAnnouncement = "WARNING: ${kind.displayName}"
+                bossAnnSecOut = 2.4f
+                raiseShake(0.20f, 0.48f)
+                onSoundEffect(SoundEffect.BOSS_WARNING)
+            }
         }
 
-        // Regular Spawners (reduce asteroid clutter slightly during boss battles for fairness)
+        // Regular Spawners
         val asteroids = world.asteroids.toMutableList()
-        asteroidSpawnTimer -= dt
+        asteroidSpawnTimer -= simDt
         if (asteroidSpawnTimer <= 0f) {
-            val baseInterval = when {
-                activeBoss != null -> 1.35f
-                newSurvivalSec < 20f -> 0.98f
-                newSurvivalSec < 40f -> 0.78f
-                newSurvivalSec < 60f -> 0.58f
-                else -> (0.52f - (newSurvivalSec - 60f) * 0.0028f).coerceAtLeast(0.28f)
+            val baseInterval = if (isCampaign && campaignSpec != null) {
+                val interval = (if (activeBoss != null) 1.35f else 0.85f) / campaignSpec.spawnRateMultiplier
+                interval.coerceAtLeast(0.32f)
+            } else {
+                when {
+                    activeBoss != null -> 1.35f
+                    newSurvivalSec < 20f -> 0.98f
+                    newSurvivalSec < 40f -> 0.78f
+                    newSurvivalSec < 60f -> 0.58f
+                    else -> (0.52f - (newSurvivalSec - 60f) * 0.0028f).coerceAtLeast(0.28f)
+                }
             }
             asteroidSpawnTimer = baseInterval * (0.82f + random.nextFloat() * 0.36f)
-            spawnAsteroid(asteroids, newSurvivalSec, speedMultiplier)
+            spawnAsteroid(
+                list = asteroids,
+                survivalSec = newSurvivalSec,
+                speedMultiplier = speedMultiplier,
+                swayBonus = campaignSpec?.swayIntensity ?: 1.0f,
+                levelBias = campaignSpec?.levelNumber ?: 1
+            )
 
-            if (activeBoss == null && newSurvivalSec >= 45f && random.nextFloat() < 0.30f) {
-                spawnAsteroid(asteroids, newSurvivalSec, speedMultiplier)
+            if (activeBoss == null && (newSurvivalSec >= 45f || (campaignSpec != null && campaignSpec.levelNumber >= 4)) && random.nextFloat() < 0.30f) {
+                spawnAsteroid(
+                    list = asteroids,
+                    survivalSec = newSurvivalSec,
+                    speedMultiplier = speedMultiplier,
+                    swayBonus = campaignSpec?.swayIntensity ?: 1.0f,
+                    levelBias = campaignSpec?.levelNumber ?: 1
+                )
             }
         }
 
         val collectibles = world.collectibles.toMutableList()
-        collectibleSpawnTimer -= dt
+        collectibleSpawnTimer -= simDt
         if (collectibleSpawnTimer <= 0f) {
             collectibleSpawnTimer = 1.05f + random.nextFloat() * 0.85f
             spawnCollectible(collectibles, speedMultiplier)
         }
 
         val powerUps = world.powerUps.toMutableList()
-        powerUpSpawnTimer -= dt
+        powerUpSpawnTimer -= simDt
         if (powerUpSpawnTimer <= 0f) {
             powerUpSpawnTimer = 10.5f + random.nextFloat() * 5.0f
             spawnPowerUp(powerUps, speedMultiplier)
         }
 
         val weaponUpgrades = world.weaponUpgrades.toMutableList()
-        weaponUpgradeSpawnTimer -= dt
+        weaponUpgradeSpawnTimer -= simDt
         if (weaponUpgradeSpawnTimer <= 0f) {
             weaponUpgradeSpawnTimer = 13.5f + random.nextFloat() * 6.0f
             spawnWeaponUpgrade(weaponUpgrades, speedMultiplier)
@@ -626,16 +787,16 @@ class CosmicGameEngine(
         val enemyProjectiles = world.enemyProjectiles.toMutableList()
 
         if (activeBoss != null) {
-            var boss = activeBoss
-            val age = boss.ageSec + dt
+            val boss = activeBoss
+            val age = boss.ageSec + simDt
             val ny = if (boss.y < boss.targetY) {
-                (boss.y + 0.22f * dt).coerceAtMost(boss.targetY)
+                (boss.y + 0.22f * simDt).coerceAtMost(boss.targetY)
             } else {
                 boss.targetY + sin(age * 1.8f) * 0.018f
             }
 
             var nvx = boss.vx
-            var nx = boss.x + nvx * dt
+            var nx = boss.x + nvx * simDt
             val minBx = 0.16f
             val maxBx = 0.84f
             if (nx < minBx) {
@@ -650,11 +811,12 @@ class CosmicGameEngine(
             if (nextPhase == 2 && boss.phase == 1) {
                 bossAnnouncement = "${boss.kind.displayName}: PHASE II"
                 bossAnnSecOut = 1.8f
+                raiseShake(0.24f, 0.55f)
                 onSoundEffect(SoundEffect.BOSS_WARNING)
                 nvx *= 1.35f
             }
 
-            var nextAttackTimer = boss.attackTimerSec - dt
+            var nextAttackTimer = boss.attackTimerSec - simDt
             var nextPatternIdx = boss.attackPatternIndex
             if (boss.y >= boss.targetY - 0.02f && nextAttackTimer <= 0f) {
                 val baseCd = when (boss.kind) {
@@ -663,14 +825,18 @@ class CosmicGameEngine(
                     BossKind.CRIMSON_LEVIATHAN -> 1.75f
                     BossKind.CHRONO_VORTEX -> 1.6f
                     BossKind.OMEGA_OBLITERATOR -> 1.45f
+                    BossKind.COSMIC_OVERLORD -> 1.32f
                 }
                 nextAttackTimer = if (nextPhase == 2) baseCd * 0.72f else baseCd
 
                 when (nextPatternIdx % 4) {
                     0 -> {
-                        // Plasma projectile fan
-                        val count = if (nextPhase == 2) 5 else 3
-                        val spread = if (nextPhase == 2) 0.22f else 0.16f
+                        val count = when {
+                            boss.kind == BossKind.COSMIC_OVERLORD && nextPhase == 2 -> 7
+                            nextPhase == 2 -> 5
+                            else -> 3
+                        }
+                        val spread = if (nextPhase == 2) 0.21f else 0.16f
                         for (k in 0 until count) {
                             val offsetIdx = k - (count - 1) / 2f
                             enemyProjectiles.add(
@@ -689,7 +855,6 @@ class CosmicGameEngine(
                     }
 
                     1 -> {
-                        // Telegraphed vertical Laser Beam warning
                         val laneX = newShipX.coerceIn(0.12f, 0.88f)
                         bossWarnings.add(
                             BossWarning(
@@ -702,11 +867,25 @@ class CosmicGameEngine(
                                 attackType = EnemyProjectileKind.LASER_BEAM
                             )
                         )
+                        if (boss.kind == BossKind.COSMIC_OVERLORD && nextPhase == 2) {
+                            val secondLane = (laneX + if (laneX > 0.5f) -0.26f else 0.26f).coerceIn(0.12f, 0.88f)
+                            bossWarnings.add(
+                                BossWarning(
+                                    id = nextEntityId++,
+                                    x = secondLane,
+                                    widthW = 0.055f,
+                                    label = "LASER BEAM",
+                                    remainingSec = 0.90f,
+                                    maxSec = 0.90f,
+                                    attackType = EnemyProjectileKind.LASER_BEAM
+                                )
+                            )
+                        }
+                        raiseShake(0.16f, 0.40f)
                         onSoundEffect(SoundEffect.BOSS_WARNING)
                     }
 
                     2 -> {
-                        // Targeted Homing Missile warning + launch
                         bossWarnings.add(
                             BossWarning(
                                 id = nextEntityId++,
@@ -718,13 +897,19 @@ class CosmicGameEngine(
                                 attackType = EnemyProjectileKind.HOMING_MISSILE
                             )
                         )
+                        raiseShake(0.14f, 0.36f)
                     }
 
                     else -> {
-                        // Asteroid shower
                         val drops = if (nextPhase == 2) 3 else 2
                         repeat(drops) {
-                            spawnAsteroid(asteroids, newSurvivalSec + 20f, speedMultiplier * 1.1f)
+                            spawnAsteroid(
+                                list = asteroids,
+                                survivalSec = newSurvivalSec + 20f,
+                                speedMultiplier = speedMultiplier * 1.1f,
+                                swayBonus = campaignSpec?.swayIntensity ?: 1.0f,
+                                levelBias = campaignSpec?.levelNumber ?: 1
+                            )
                         }
                     }
                 }
@@ -738,15 +923,15 @@ class CosmicGameEngine(
                 phase = nextPhase,
                 attackTimerSec = nextAttackTimer,
                 attackPatternIndex = nextPatternIdx,
-                hitFlashSec = (boss.hitFlashSec - dt).coerceAtLeast(0f),
+                hitFlashSec = (boss.hitFlashSec - simDt).coerceAtLeast(0f),
                 ageSec = age
             )
         }
 
-        // Step Boss Warnings -> Fire telegraphed attacks when timer hits 0
+        // Step Boss Warnings -> Fire telegraphed attacks
         val remainingWarnings = ArrayList<BossWarning>(bossWarnings.size)
         for (warn in bossWarnings) {
-            val nextRem = warn.remainingSec - dt
+            val nextRem = warn.remainingSec - simDt
             if (nextRem <= 0f) {
                 when (warn.attackType) {
                     EnemyProjectileKind.LASER_BEAM -> {
@@ -762,6 +947,7 @@ class CosmicGameEngine(
                                 lifeSec = 2.0f
                             )
                         )
+                        raiseShake(0.20f, 0.50f)
                         onSoundEffect(SoundEffect.ENERGY_BLAST_SHOOT)
                     }
 
@@ -781,6 +967,7 @@ class CosmicGameEngine(
                                 homingDurationSec = 1.5f
                             )
                         )
+                        raiseShake(0.15f, 0.38f)
                         onSoundEffect(SoundEffect.MISSILE_LAUNCH)
                     }
 
@@ -798,7 +985,6 @@ class CosmicGameEngine(
             var vy = laser.vy
 
             if (laser.isHoming) {
-                // Target nearest boss or asteroid
                 var targetX: Float? = null
                 var targetY: Float? = null
                 var bestDistSq = Float.MAX_VALUE
@@ -830,14 +1016,14 @@ class CosmicGameEngine(
                     val speed = 0.92f
                     val desiredVx = (dx / dist) * speed
                     val desiredVy = ((dy / dist) * speed * safeAspect)
-                    vx += (desiredVx - vx) * (dt * 7.5f).coerceAtMost(1f)
-                    vy += (desiredVy - vy) * (dt * 7.5f).coerceAtMost(1f)
+                    vx += (desiredVx - vx) * (simDt * 7.5f).coerceAtMost(1f)
+                    vy += (desiredVy - vy) * (simDt * 7.5f).coerceAtMost(1f)
                 }
             }
 
-            val lx = laser.x + vx * dt
-            val ly = laser.y + vy * dt
-            val nextLife = laser.lifeSec - dt
+            val lx = laser.x + vx * simDt
+            val ly = laser.y + vy * simDt
+            val nextLife = laser.lifeSec - simDt
             if (nextLife > 0f && ly >= -0.06f && ly <= 1.06f && lx >= -0.05f && lx <= 1.05f) {
                 activeLasers.add(laser.copy(x = lx, y = ly, vx = vx, vy = vy, lifeSec = nextLife))
             }
@@ -851,7 +1037,6 @@ class CosmicGameEngine(
         for (laser in activeLasers) {
             var consumed = false
 
-            // 1. Check Boss Collision
             val boss = activeBoss
             if (boss != null) {
                 val dx = laser.x - boss.x
@@ -869,14 +1054,15 @@ class CosmicGameEngine(
                         speedScale = 0.28f
                     )
                     if (remHp <= 0f) {
-                        // Boss Defeated!
                         onSoundEffect(SoundEffect.BOSS_DEFEAT)
-                        spawnExplosion(particles, boss.x, boss.y)
-                        nextShake = 0.45f
+                        spawnExplosion(particles, boss.x, boss.y, major = true)
+                        raiseShake(0.65f, 1.0f)
+                        nextFlashAlpha = 0.62f
+                        nextSlowMoOut = 0.42f
                         bossesDefeatedGain++
 
-                        val mult = if (activePowerUps.isDoubleScoreActive) 2 else 1
-                        val bossScore = boss.kind.rewardScore * mult
+                        val powerUpMult = if (activePowerUps.isDoubleScoreActive) 2 else 1
+                        val bossScore = boss.kind.rewardScore * powerUpMult
                         scoreGain += bossScore
                         coinsGain += boss.kind.rewardCoins
 
@@ -891,12 +1077,17 @@ class CosmicGameEngine(
                                 isBonus = true
                             )
                         )
-                        bossAnnouncement = "SECTOR $campaignLevel CLEARED!"
+                        bossAnnouncement = if (isCampaign) {
+                            "${boss.kind.displayName} DEFEATED!"
+                        } else {
+                            "SECTOR $campaignLevel CLEARED!"
+                        }
                         bossAnnSecOut = 2.4f
-                        campaignLevel += 1
-                        nextBossSpawnSec = newSurvivalSec + 28f
+                        if (!isCampaign) {
+                            campaignLevel += 1
+                            nextBossSpawnSec = newSurvivalSec + 28f
+                        }
 
-                        // Drop coin & star shower
                         repeat(4) { idx ->
                             collectibles.add(
                                 Collectible(
@@ -938,7 +1129,6 @@ class CosmicGameEngine(
 
             if (consumed) continue
 
-            // 2. Check Asteroid Collision
             var hitIndex = -1
             for (i in asteroids.indices) {
                 val ast = asteroids[i]
@@ -984,6 +1174,56 @@ class CosmicGameEngine(
                     destroyedCountGain++
                     onSoundEffect(SoundEffect.ASTEROID_DESTROY)
 
+                    // Combo Multiplier Progression
+                    val prevMult = comboMultiplier
+                    comboCount += 1
+                    comboTimerSec = ComboSystem.COMBO_WINDOW_SEC
+                    comboMultiplier = ComboSystem.multiplierForCount(comboCount)
+                    maxComboThisRun = maxOf(maxComboThisRun, comboMultiplier)
+
+                    if (comboMultiplier > prevMult) {
+                        val tierBanner = ComboSystem.announcementForMultiplier(comboMultiplier)
+                        if (tierBanner != null) {
+                            comboAnnText = tierBanner
+                            comboAnnSec = 1.7f
+                            onSoundEffect(SoundEffect.CRYSTAL_COLLECT)
+                            spawnBurst(particles, ast.x, ast.y, 16, ParticleColor.GOLD, speedScale = 0.48f)
+                            particles.add(
+                                FxParticle(
+                                    x = ast.x,
+                                    y = ast.y,
+                                    vx = 0f,
+                                    vy = 0f,
+                                    radiusW = 0.14f,
+                                    lifeSec = 0.32f,
+                                    maxLifeSec = 0.32f,
+                                    colorType = ParticleColor.GOLD,
+                                    isRing = true
+                                )
+                            )
+                        }
+                    }
+
+                    val isLargeOrMagma = ast.kind == AsteroidKind.LARGE_SLOW || ast.kind == AsteroidKind.MAGMA_CRACKED
+                    if (isLargeOrMagma) {
+                        raiseShake(0.18f, 0.46f)
+                        particles.add(
+                            FxParticle(
+                                x = ast.x,
+                                y = ast.y,
+                                vx = 0f,
+                                vy = 0f,
+                                radiusW = ast.radiusW * 1.85f,
+                                lifeSec = 0.34f,
+                                maxLifeSec = 0.34f,
+                                colorType = ParticleColor.ORANGE,
+                                isRing = true
+                            )
+                        )
+                    } else {
+                        raiseShake(0.07f, 0.18f)
+                    }
+
                     val debrisCount = if (ast.kind == AsteroidKind.LARGE_SLOW) 18 else 11
                     spawnBurst(particles, ast.x, ast.y, debrisCount, ParticleColor.ROCK_GREY, speedScale = 0.42f)
                     spawnBurst(
@@ -1001,24 +1241,28 @@ class CosmicGameEngine(
                         AsteroidKind.MAGMA_CRACKED -> 35
                         AsteroidKind.LARGE_SLOW -> 50
                     } + if (ship.id == ShipId.PULSAR) 10 else 0
-                    val mult = if (activePowerUps.isDoubleScoreActive) 2 else 1
-                    val pts = baseKillPts * mult
+                    val powerUpMult = if (activePowerUps.isDoubleScoreActive) 2 else 1
+                    val pts = baseKillPts * comboMultiplier * powerUpMult
                     scoreGain += pts
 
+                    val label = if (comboMultiplier > 1) "+$pts (${comboMultiplier}X)" else "+$pts"
                     floatingTexts.add(
                         FloatingScoreText(
                             id = nextEntityId++,
                             x = ast.x,
                             y = ast.y.coerceAtLeast(0.12f),
-                            text = "+$pts",
-                            lifeSec = 0.75f,
-                            maxLifeSec = 0.75f,
-                            isBonus = ast.kind == AsteroidKind.LARGE_SLOW || mult > 1
+                            text = label,
+                            lifeSec = 0.78f,
+                            maxLifeSec = 0.78f,
+                            isBonus = comboMultiplier > 1 || isLargeOrMagma || powerUpMult > 1
                         )
                     )
 
-                    if (ast.kind == AsteroidKind.LARGE_SLOW || ast.kind == AsteroidKind.MAGMA_CRACKED) {
-                        coinsGain += if (ship.id == ShipId.NOVA) 2 else 1
+                    if (isLargeOrMagma) {
+                        val comboCoinBonus = if (comboMultiplier >= 5) 1 else 0
+                        coinsGain += (if (ship.id == ShipId.NOVA) 2 else 1) + comboCoinBonus
+                    } else if (comboMultiplier >= 10) {
+                        coinsGain += 1
                     }
                     val dropChance = when (ast.kind) {
                         AsteroidKind.LARGE_SLOW -> 0.65f
@@ -1050,14 +1294,14 @@ class CosmicGameEngine(
             }
         }
 
-        // Step & Collide Collectibles (Stars, Crystals, Coins)
+        // Step & Collide Collectibles
         var starsGain = 0
         val magnetRadiusW = 0.36f
         val updatedCollectibles = ArrayList<Collectible>(collectibles.size)
         for (item in collectibles) {
-            var nx = item.x + item.vx * dt
-            var ny = item.y + item.vy * dt
-            val rot = (item.rotationRad + dt * 2.4f) % GameWorldState.TWO_PI
+            var nx = item.x + item.vx * simDt
+            var ny = item.y + item.vy * simDt
+            val rot = (item.rotationRad + simDt * 2.4f) % GameWorldState.TWO_PI
 
             if (activePowerUps.isMagnetActive) {
                 val dx = newShipX - nx
@@ -1065,8 +1309,8 @@ class CosmicGameEngine(
                 val dist = sqrt(dx * dx + dy * dy)
                 if (dist in 0.001f..magnetRadiusW) {
                     val pullSpeed = 0.95f
-                    nx += (dx / dist) * pullSpeed * dt
-                    ny += ((dy / dist) * pullSpeed * safeAspect) * dt
+                    nx += (dx / dist) * pullSpeed * simDt
+                    ny += ((dy / dist) * pullSpeed * safeAspect) * simDt
                 }
             }
 
@@ -1140,7 +1384,7 @@ class CosmicGameEngine(
                         x = nx,
                         y = ny,
                         rotationRad = rot,
-                        pulsePhase = item.pulsePhase + dt * 5f
+                        pulsePhase = item.pulsePhase + simDt * 5f
                     )
                 )
             }
@@ -1150,7 +1394,7 @@ class CosmicGameEngine(
         var nextPowerUpsState = activePowerUps
         val updatedPowerUps = ArrayList<PowerUpItem>(powerUps.size)
         for (pu in powerUps) {
-            val ny = pu.y + pu.vy * dt
+            val ny = pu.y + pu.vy * simDt
             val dx = pu.x - newShipX
             val dy = (ny - world.shipY) / safeAspect
             val hitDist = pu.radiusW + world.shipHitRadiusW + 0.012f
@@ -1179,14 +1423,14 @@ class CosmicGameEngine(
                     )
                 )
             } else if (ny <= 1.08f) {
-                updatedPowerUps.add(pu.copy(y = ny, pulsePhase = pu.pulsePhase + dt * 4.5f))
+                updatedPowerUps.add(pu.copy(y = ny, pulsePhase = pu.pulsePhase + simDt * 4.5f))
             }
         }
 
         // Step & Collide Collectible Weapon Pods
         val updatedWeaponUpgrades = ArrayList<WeaponUpgradeItem>(weaponUpgrades.size)
         for (wu in weaponUpgrades) {
-            val ny = wu.y + wu.vy * dt
+            val ny = wu.y + wu.vy * simDt
             val dx = wu.x - newShipX
             val dy = (ny - world.shipY) / safeAspect
             val hitDist = wu.radiusW + world.shipHitRadiusW + 0.012f
@@ -1210,7 +1454,7 @@ class CosmicGameEngine(
                     )
                 )
             } else if (ny <= 1.08f) {
-                updatedWeaponUpgrades.add(wu.copy(y = ny, pulsePhase = wu.pulsePhase + dt * 4.5f))
+                updatedWeaponUpgrades.add(wu.copy(y = ny, pulsePhase = wu.pulsePhase + simDt * 4.5f))
             }
         }
 
@@ -1218,12 +1462,46 @@ class CosmicGameEngine(
         var livesRemaining = world.lives
         var nextInvulnerable = invulnerableSec
         var shipDestroyedNow = false
+        var damageTakenGain = 0
+
+        fun onPlayerDamaged() {
+            damageTakenGain++
+            // Reset combo upon taking damage
+            comboCount = 0
+            comboMultiplier = 1
+            comboTimerSec = 0f
+            comboAnnText = null
+            comboAnnSec = 0f
+
+            livesRemaining = (livesRemaining - 1).coerceAtLeast(0)
+            nextInvulnerable = if (ship.id == ShipId.TITAN) 2.1f else 1.5f
+            if (livesRemaining <= 0) {
+                shipDestroyedNow = true
+                raiseShake(0.58f, 1.0f)
+                nextFlashAlpha = 0.55f
+                nextSlowMoOut = 0.35f
+                onSoundEffect(SoundEffect.EXPLOSION)
+                spawnExplosion(particles, newShipX, world.shipY, major = true)
+            } else {
+                raiseShake(0.36f, 0.78f)
+                nextFlashAlpha = 0.32f
+                onSoundEffect(SoundEffect.ASTEROID_HIT)
+                spawnBurst(particles, newShipX, world.shipY, 18, ParticleColor.ORANGE, speedScale = 0.48f)
+                particles.add(
+                    FxParticle(
+                        x = newShipX, y = world.shipY, vx = 0f, vy = 0f,
+                        radiusW = 0.12f, lifeSec = 0.35f, maxLifeSec = 0.35f,
+                        colorType = ParticleColor.ORANGE, isRing = true
+                    )
+                )
+            }
+        }
 
         val survivingEnemyProjectiles = ArrayList<EnemyProjectile>(enemyProjectiles.size)
         for (ep in enemyProjectiles) {
             var evx = ep.vx
             var evy = ep.vy
-            var homingRem = (ep.homingDurationSec - dt).coerceAtLeast(0f)
+            val homingRem = (ep.homingDurationSec - simDt).coerceAtLeast(0f)
 
             if (ep.kind == EnemyProjectileKind.HOMING_MISSILE && homingRem > 0f) {
                 val dx = newShipX - ep.x
@@ -1232,13 +1510,13 @@ class CosmicGameEngine(
                 val speed = 0.40f
                 val desVx = (dx / dist) * speed
                 val desVy = ((dy / dist) * speed * safeAspect)
-                evx += (desVx - evx) * (dt * 3.2f).coerceAtMost(1f)
-                evy += (desVy - evy) * (dt * 3.2f).coerceAtMost(1f)
+                evx += (desVx - evx) * (simDt * 3.2f).coerceAtMost(1f)
+                evy += (desVy - evy) * (simDt * 3.2f).coerceAtMost(1f)
             }
 
-            val nx = ep.x + evx * dt
-            val ny = ep.y + evy * dt
-            val life = ep.lifeSec - dt
+            val nx = ep.x + evx * simDt
+            val ny = ep.y + evy * simDt
+            val life = ep.lifeSec - simDt
             if (life <= 0f || ny > 1.08f || ny < -0.1f || nx < -0.1f || nx > 1.1f) {
                 continue
             }
@@ -1252,17 +1530,7 @@ class CosmicGameEngine(
                     spawnBurst(particles, nx, ny, 10, ParticleColor.CYAN, speedScale = 0.35f)
                     continue
                 } else if (nextInvulnerable <= 0f) {
-                    livesRemaining = (livesRemaining - 1).coerceAtLeast(0)
-                    nextInvulnerable = if (ship.id == ShipId.TITAN) 2.1f else 1.5f
-                    nextShake = 0.35f
-                    if (livesRemaining <= 0) {
-                        shipDestroyedNow = true
-                        onSoundEffect(SoundEffect.EXPLOSION)
-                        spawnExplosion(particles, newShipX, world.shipY)
-                    } else {
-                        onSoundEffect(SoundEffect.ASTEROID_HIT)
-                        spawnBurst(particles, newShipX, world.shipY, 16, ParticleColor.ORANGE, speedScale = 0.45f)
-                    }
+                    onPlayerDamaged()
                     continue
                 }
             }
@@ -1273,13 +1541,13 @@ class CosmicGameEngine(
 
         val updatedAsteroids = ArrayList<Asteroid>(asteroids.size)
         for (ast in asteroids) {
-            val age = ast.ageSec + dt
+            val age = ast.ageSec + simDt
             val swayVx = if (ast.swayAmplitude > 0f) {
                 cos(age * ast.swayFrequency) * ast.swayAmplitude
             } else 0f
 
-            var nx = ast.x + (ast.vx + swayVx) * dt
-            val ny = ast.y + ast.vy * dt
+            var nx = ast.x + (ast.vx + swayVx) * simDt
+            val ny = ast.y + ast.vy * simDt
             var nvx = ast.vx
 
             val minX = ast.radiusW + 0.015f
@@ -1292,8 +1560,8 @@ class CosmicGameEngine(
                 nvx = -abs(nvx)
             }
 
-            val rot = (ast.rotationRad + ast.rotationSpeed * dt) % GameWorldState.TWO_PI
-            val nextHitFlash = (ast.hitFlashSec - dt).coerceAtLeast(0f)
+            val rot = (ast.rotationRad + ast.rotationSpeed * simDt) % GameWorldState.TWO_PI
+            val nextHitFlash = (ast.hitFlashSec - simDt).coerceAtLeast(0f)
 
             val dx = nx - newShipX
             val dy = (ny - world.shipY) / safeAspect
@@ -1311,29 +1579,11 @@ class CosmicGameEngine(
                             colorType = ParticleColor.CYAN, isRing = true
                         )
                     )
-                    nextShake = 0.14f
+                    raiseShake(0.14f, 0.32f)
                     continue
                 } else if (nextInvulnerable <= 0f) {
-                    livesRemaining = (livesRemaining - 1).coerceAtLeast(0)
-                    nextInvulnerable = if (ship.id == ShipId.TITAN) 2.1f else 1.5f
-                    nextShake = 0.35f
                     spawnBurst(particles, nx, ny, 12, ParticleColor.ROCK_GREY, speedScale = 0.36f)
-
-                    if (livesRemaining <= 0) {
-                        shipDestroyedNow = true
-                        onSoundEffect(SoundEffect.EXPLOSION)
-                        spawnExplosion(particles, newShipX, world.shipY)
-                    } else {
-                        onSoundEffect(SoundEffect.ASTEROID_HIT)
-                        spawnBurst(particles, newShipX, world.shipY, 18, ParticleColor.ORANGE, speedScale = 0.48f)
-                        particles.add(
-                            FxParticle(
-                                x = newShipX, y = world.shipY, vx = 0f, vy = 0f,
-                                radiusW = 0.12f, lifeSec = 0.35f, maxLifeSec = 0.35f,
-                                colorType = ParticleColor.ORANGE, isRing = true
-                            )
-                        )
-                    }
+                    onPlayerDamaged()
                     continue
                 }
             }
@@ -1353,31 +1603,72 @@ class CosmicGameEngine(
         }
 
         val finalScore = world.score + scoreGain
-        if (shipDestroyedNow) {
+        val totalAsteroidsNow = world.asteroidsDestroyed + destroyedCountGain
+        val totalBossesNow = world.bossesDefeatedThisRun + bossesDefeatedGain
+        val totalDamageNow = world.damageTakenThisRun + damageTakenGain
+
+        // Check Campaign Level Victory
+        var campaignWonNow = false
+        if (isCampaign && campaignSpec != null && !shipDestroyedNow) {
+            val metBoss = campaignSpec.bossKind == null || (campaignBossSpawned && activeBoss == null && totalBossesNow >= 1)
+            val metSurvival = if (campaignSpec.bossKind != null) true else newSurvivalSec >= campaignSpec.targetSurvivalSec
+            val metScore = if (campaignSpec.bossKind != null && bossesDefeatedGain > 0) true else finalScore >= campaignSpec.targetScore
+            val metKills = totalAsteroidsNow >= campaignSpec.targetAsteroids
+            if (metBoss && metSurvival && metScore && metKills) {
+                campaignWonNow = true
+                onSoundEffect(SoundEffect.SHIP_UNLOCK)
+            }
+        }
+
+        if (shipDestroyedNow && !campaignWonNow) {
             val missionCompletionCoins = if (finalScore >= 40) (finalScore / 60).coerceAtLeast(5) else 0
             coinsGain += missionCompletionCoins
         }
 
         val finalParticles = stepParticles(particles, dt)
         val finalTexts = stepFloatingTexts(floatingTexts, dt)
-        val nextPhase = if (shipDestroyedNow) GamePhase.GAME_OVER else GamePhase.PLAYING
+        val nextPhase = when {
+            shipDestroyedNow -> GamePhase.GAME_OVER
+            campaignWonNow -> GamePhase.VICTORY
+            else -> GamePhase.PLAYING
+        }
+
+        val earnedStars = if (campaignWonNow && campaignSpec != null) {
+            when {
+                finalScore >= campaignSpec.threeStarScore && totalDamageNow <= 1 -> 3
+                finalScore >= campaignSpec.twoStarScore -> 2
+                else -> 1
+            }
+        } else 0
 
         world = world.copy(
             phase = nextPhase,
+            campaignBossSpawned = campaignBossSpawned,
+            campaignVictoryStars = if (campaignWonNow) earnedStars else world.campaignVictoryStars,
+            damageTakenThisRun = totalDamageNow,
             shipX = newShipX,
             shipBankAngleDeg = newBank,
             invulnerableSec = nextInvulnerable,
-            screenShakeSec = nextShake,
+            screenShakeSec = nextShakeSec,
+            screenShakeIntensity = nextShakeIntensity,
+            screenFlashAlpha = nextFlashAlpha,
+            slowMoSec = nextSlowMoOut,
             shipDestroyed = shipDestroyedNow,
             lives = livesRemaining,
             score = finalScore,
             starsCollected = world.starsCollected + starsGain,
             coinsEarnedThisRun = world.coinsEarnedThisRun + coinsGain,
-            asteroidsDestroyed = world.asteroidsDestroyed + destroyedCountGain,
-            bossesDefeatedThisRun = world.bossesDefeatedThisRun + bossesDefeatedGain,
+            asteroidsDestroyed = totalAsteroidsNow,
+            bossesDefeatedThisRun = totalBossesNow,
             campaignLevel = campaignLevel,
             survivalTimeSec = newSurvivalSec,
             difficultyLevel = difficultyLevel,
+            comboCount = comboCount,
+            comboMultiplier = comboMultiplier,
+            comboTimerSec = comboTimerSec,
+            maxComboThisRun = maxComboThisRun,
+            comboAnnouncementText = comboAnnText,
+            comboAnnouncementSec = comboAnnSec,
             activePowerUps = nextPowerUpsState,
             activeBoss = activeBoss,
             bossAnnouncementText = bossAnnouncement,
@@ -1397,22 +1688,25 @@ class CosmicGameEngine(
             totalTimeSec = newTotalTimeSec
         )
 
-        return GameStepResult(justEnded = shipDestroyedNow)
+        return GameStepResult(justEnded = shipDestroyedNow, justWon = campaignWonNow)
     }
 
     private fun spawnAsteroid(
         list: MutableList<Asteroid>,
         survivalSec: Float,
-        speedMultiplier: Float
+        speedMultiplier: Float,
+        swayBonus: Float = 1.0f,
+        levelBias: Int = 1
     ) {
         val roll = random.nextFloat()
+        val effectiveSec = survivalSec + (levelBias - 1) * 8f
         val kind = when {
-            survivalSec < 20f -> {
+            effectiveSec < 20f -> {
                 if (roll < 0.45f) AsteroidKind.SMALL_FAST
                 else if (roll < 0.85f) AsteroidKind.MEDIUM_IRREGULAR
                 else AsteroidKind.LARGE_SLOW
             }
-            survivalSec < 40f -> {
+            effectiveSec < 40f -> {
                 when {
                     roll < 0.35f -> AsteroidKind.SMALL_FAST
                     roll < 0.65f -> AsteroidKind.MEDIUM_IRREGULAR
@@ -1437,9 +1731,9 @@ class CosmicGameEngine(
             AsteroidKind.MAGMA_CRACKED -> 0.056f + random.nextFloat() * 0.016f
         }
 
-        val hpScale = 1f + (survivalSec / 60f) * 0.40f
+        val hpScale = 1f + (effectiveSec / 60f) * 0.36f
         val baseHp = when (kind) {
-            AsteroidKind.SMALL_FAST -> if (survivalSec > 35f) 1.8f else 1.0f
+            AsteroidKind.SMALL_FAST -> if (effectiveSec > 35f) 1.8f else 1.0f
             AsteroidKind.MEDIUM_IRREGULAR -> 2.8f * hpScale
             AsteroidKind.MAGMA_CRACKED -> 3.8f * hpScale
             AsteroidKind.LARGE_SLOW -> 5.8f * hpScale
@@ -1452,10 +1746,10 @@ class CosmicGameEngine(
             AsteroidKind.MAGMA_CRACKED -> 0.24f + random.nextFloat() * 0.07f
         }
 
-        val vxRange = if (survivalSec >= 20f) 0.14f else 0.05f
+        val vxRange = if (effectiveSec >= 20f) 0.14f else 0.05f
         val vx = (random.nextFloat() * 2f - 1f) * vxRange
-        val swayAmp = if (survivalSec >= 35f && kind == AsteroidKind.SMALL_FAST && random.nextFloat() < 0.45f) {
-            0.09f
+        val swayAmp = if ((effectiveSec >= 35f || swayBonus > 1.1f) && kind == AsteroidKind.SMALL_FAST && random.nextFloat() < 0.45f) {
+            0.09f * swayBonus
         } else 0f
 
         val minX = radiusW + 0.025f
@@ -1603,21 +1897,30 @@ class CosmicGameEngine(
         }
     }
 
-    private fun spawnExplosion(particles: MutableList<FxParticle>, x: Float, y: Float) {
+    private fun spawnExplosion(particles: MutableList<FxParticle>, x: Float, y: Float, major: Boolean = false) {
         particles.add(
             FxParticle(
                 x = x, y = y, vx = 0f, vy = 0f,
-                radiusW = 0.28f, lifeSec = 0.75f, maxLifeSec = 0.75f,
+                radiusW = if (major) 0.36f else 0.28f, lifeSec = 0.85f, maxLifeSec = 0.85f,
                 colorType = ParticleColor.ORANGE, isRing = true
             )
         )
         particles.add(
             FxParticle(
                 x = x, y = y, vx = 0f, vy = 0f,
-                radiusW = 0.20f, lifeSec = 0.55f, maxLifeSec = 0.55f,
+                radiusW = if (major) 0.26f else 0.20f, lifeSec = 0.65f, maxLifeSec = 0.65f,
                 colorType = ParticleColor.CYAN, isRing = true
             )
         )
+        if (major) {
+            particles.add(
+                FxParticle(
+                    x = x, y = y, vx = 0f, vy = 0f,
+                    radiusW = 0.44f, lifeSec = 0.95f, maxLifeSec = 0.95f,
+                    colorType = ParticleColor.GOLD, isRing = true
+                )
+            )
+        }
         val colors = listOf(
             ParticleColor.ORANGE,
             ParticleColor.RED,
@@ -1625,9 +1928,9 @@ class CosmicGameEngine(
             ParticleColor.CYAN,
             ParticleColor.WHITE
         )
-        repeat(42) {
+        repeat(if (major) 58 else 42) {
             val angle = random.nextFloat() * GameWorldState.TWO_PI
-            val speed = 0.08f + random.nextFloat() * 0.52f
+            val speed = 0.08f + random.nextFloat() * (if (major) 0.64f else 0.52f)
             val life = 0.6f + random.nextFloat() * 0.9f
             particles.add(
                 FxParticle(
@@ -1635,7 +1938,7 @@ class CosmicGameEngine(
                     y = y,
                     vx = cos(angle) * speed,
                     vy = sin(angle) * speed,
-                    radiusW = 0.008f + random.nextFloat() * 0.014f,
+                    radiusW = 0.008f + random.nextFloat() * 0.015f,
                     lifeSec = life,
                     maxLifeSec = life,
                     colorType = colors[random.nextInt(colors.size)]
@@ -1715,5 +2018,6 @@ class CosmicGameEngine(
 }
 
 data class GameStepResult(
-    val justEnded: Boolean
+    val justEnded: Boolean,
+    val justWon: Boolean = false
 )

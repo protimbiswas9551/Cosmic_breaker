@@ -7,6 +7,8 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,15 +20,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Settings
@@ -36,6 +41,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Shadow
@@ -51,10 +57,13 @@ import com.example.ui.canvas.drawSpaceship
 import com.example.ui.components.CoinBalanceBadge
 import com.example.ui.components.NeonArcadeButton
 import com.example.ui.theme.CosmicPurple
+import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.NebulaPink
 import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.StarGold
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WarningRed
 import kotlin.math.sin
 
 @Composable
@@ -62,7 +71,10 @@ fun MainMenuScreen(
     world: GameWorldState,
     highScore: Int,
     coins: Int,
+    campaignStars: Int,
+    readyRewardsCount: Int,
     onPlayNow: () -> Unit,
+    onCampaign: () -> Unit,
     onSpaceships: () -> Unit,
     onWeapons: () -> Unit,
     onRewards: () -> Unit,
@@ -91,7 +103,7 @@ fun MainMenuScreen(
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .padding(horizontal = 24.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
@@ -107,14 +119,14 @@ fun MainMenuScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = if (highScore > 0) "${stringResource(R.string.hud_best_label)}: $highScore" else world.selectedShip.name,
+                        text = if (highScore > 0) "${stringResource(R.string.hud_best_label)}: $highScore • ★ $campaignStars/30" else world.selectedShip.name,
                         style = MaterialTheme.typography.labelSmall,
                         color = TextSecondary
                     )
                     CoinBalanceBadge(coins = coins)
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.game_title),
                     style = MaterialTheme.typography.displayLarge.copy(
@@ -131,7 +143,7 @@ fun MainMenuScreen(
                     ),
                     textAlign = TextAlign.Center
                 )
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.game_tagline),
                     style = MaterialTheme.typography.labelLarge.copy(
@@ -147,11 +159,11 @@ fun MainMenuScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(155.dp),
+                    .height(140.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val shipScale = (size.minDimension * 0.25f).coerceIn(40f, 80f)
+                    val shipScale = (size.minDimension * 0.25f).coerceIn(38f, 76f)
                     val offsetY = sin(hoverPhase) * 12f
                     val bank = sin(hoverPhase * 0.5f) * 6f
                     drawSpaceship(
@@ -184,6 +196,13 @@ fun MainMenuScreen(
                     isPrimary = true
                 )
                 NeonArcadeButton(
+                    text = "${stringResource(R.string.menu_campaign)} ($campaignStars/30 ★)",
+                    onClick = onCampaign,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "campaign_button",
+                    icon = Icons.Default.Explore
+                )
+                NeonArcadeButton(
                     text = stringResource(R.string.menu_spaceships),
                     onClick = onSpaceships,
                     modifier = Modifier.fillMaxWidth(),
@@ -201,13 +220,36 @@ fun MainMenuScreen(
                         testTag = "weapons_button",
                         icon = Icons.Default.Bolt
                     )
-                    NeonArcadeButton(
-                        text = stringResource(R.string.menu_rewards),
-                        onClick = onRewards,
-                        modifier = Modifier.weight(1f),
-                        testTag = "rewards_button",
-                        icon = Icons.Default.CardGiftcard
-                    )
+                    Box(modifier = Modifier.weight(1f)) {
+                        NeonArcadeButton(
+                            text = stringResource(R.string.menu_rewards),
+                            onClick = onRewards,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "rewards_button",
+                            icon = Icons.Default.CardGiftcard
+                        )
+                        if (readyRewardsCount > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 4.dp, end = 6.dp)
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(StarGold)
+                                    .border(1.dp, DeepNavy, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = readyRewardsCount.toString(),
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = DeepNavy
+                                )
+                            }
+                        }
+                    }
                 }
                 NeonArcadeButton(
                     text = stringResource(R.string.menu_how_to_play),

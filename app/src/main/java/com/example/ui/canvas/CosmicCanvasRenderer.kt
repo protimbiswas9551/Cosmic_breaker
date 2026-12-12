@@ -61,20 +61,27 @@ private val EmeraldBright = Color(0xFF34D399)
 fun DrawScope.drawCosmicBackground(world: GameWorldState) {
     val w = size.width
     val h = size.height
+    val stage = world.activeCampaignLevel?.stage
+    val bgTop = if (stage != null) Color(stage.bgTopHex) else SpaceVoidBlack
+    val bgMid = if (stage != null) Color(stage.bgMidHex) else DeepNavy
+    val bgLower = if (stage != null) Color(stage.bgMidHex).copy(alpha = 0.72f) else CosmicIndigo
 
     drawRect(
         brush = Brush.verticalGradient(
-            colors = listOf(SpaceVoidBlack, DeepNavy, CosmicIndigo, SpaceVoidBlack)
+            colors = listOf(bgTop, bgMid, bgLower, bgTop)
         )
     )
+
+    val stageNebula = stage?.let { Color(it.nebulaPrimaryHex) }
+    val stageAccent = stage?.let { Color(it.accentHex) }
 
     for (cloud in world.nebulae) {
         val cx = cloud.x * w
         val cy = cloud.y * h
         val r = cloud.radiusW * w
         val baseColor = when (cloud.colorIndex) {
-            0 -> CosmicPurple
-            1 -> ElectricBlue
+            0 -> stageNebula ?: CosmicPurple
+            1 -> stageAccent ?: ElectricBlue
             else -> NebulaPink
         }
         drawCircle(
@@ -864,6 +871,7 @@ fun DrawScope.drawBoss(boss: BossEntity, timeSec: Float) {
         BossKind.CRIMSON_LEVIATHAN -> WarningRed
         BossKind.CHRONO_VORTEX -> NeonCyan
         BossKind.OMEGA_OBLITERATOR -> StarGold
+        BossKind.COSMIC_OVERLORD -> WarningRed
     }
 
     // Outer boss aura
@@ -980,6 +988,46 @@ fun DrawScope.drawBoss(boss: BossEntity, timeSec: Float) {
             }
             drawPath(fortress, brush = Brush.verticalGradient(listOf(Color(0xFF1E293B), Color(0xFF090D16))))
             drawPath(fortress, color = StarGold, style = Stroke(width = 3.6f, join = StrokeJoin.Round))
+        }
+
+        BossKind.COSMIC_OVERLORD -> {
+            // Supreme Galaxy Destroyer: rotating dark-crimson halo + twin gold-armored scythes
+            rotate(degrees = timeSec * 52f, pivot = Offset(cx, y)) {
+                drawCircle(
+                    color = WarningRed.copy(alpha = 0.55f),
+                    radius = r * 1.18f,
+                    center = Offset(cx, y),
+                    style = Stroke(width = 3.5f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(22f, 12f), 0f))
+                )
+            }
+            rotate(degrees = -timeSec * 38f, pivot = Offset(cx, y)) {
+                drawCircle(
+                    color = StarGold.copy(alpha = 0.6f),
+                    radius = r * 0.92f,
+                    center = Offset(cx, y),
+                    style = Stroke(width = 2.6f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f), 0f))
+                )
+            }
+            val overlordHull = Path().apply {
+                moveTo(cx, y - r * 1.05f)
+                lineTo(cx + r * 0.48f, y - r * 0.55f)
+                lineTo(cx + r * 1.32f, y - r * 0.72f)
+                lineTo(cx + r * 1.12f, y + r * 0.46f)
+                lineTo(cx + r * 0.52f, y + r * 0.34f)
+                lineTo(cx + r * 0.32f, y + r * 0.98f)
+                lineTo(cx, y + r * 0.75f)
+                lineTo(cx - r * 0.32f, y + r * 0.98f)
+                lineTo(cx - r * 0.52f, y + r * 0.34f)
+                lineTo(cx - r * 1.12f, y + r * 0.46f)
+                lineTo(cx - r * 1.32f, y - r * 0.72f)
+                lineTo(cx - r * 0.48f, y - r * 0.55f)
+                close()
+            }
+            drawPath(
+                overlordHull,
+                brush = Brush.verticalGradient(listOf(Color(0xFF881337), Color(0xFF2E1065), Color(0xFF090D16)))
+            )
+            drawPath(overlordHull, color = StarGoldBright, style = Stroke(width = 3.8f, join = StrokeJoin.Round))
         }
     }
 

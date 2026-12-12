@@ -9,6 +9,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.example.audio.AudioController
 import com.example.audio.SoundEffect
+import com.example.data.CampaignClearResult
 import com.example.data.CosmicRecords
 import com.example.data.RecordsRepository
 import com.example.game.AchievementId
@@ -49,22 +50,53 @@ class ExampleRobolectricTest {
             asteroidsDestroyed: Int,
             bossesDefeated: Int,
             campaignLevelReached: Int,
-            currentDayEpoch: Long
+            currentDayEpoch: Long,
+            maxComboMultiplier: Int
         ): Boolean {
             val prev = state.value
             val isNew = score > prev.highScore
             state.value = prev.copy(
                 highScore = maxOf(prev.highScore, score),
                 bestSurvivalMs = maxOf(prev.bestSurvivalMs, survivalMs),
+                totalSurvivalMs = prev.totalSurvivalMs + survivalMs,
                 bestRunStars = maxOf(prev.bestRunStars, starsCollected),
                 totalStarsLifetime = prev.totalStarsLifetime + starsCollected,
                 totalMissionsPlayed = prev.totalMissionsPlayed + 1,
                 totalAsteroidsDestroyed = prev.totalAsteroidsDestroyed + asteroidsDestroyed,
                 totalBossesDefeated = prev.totalBossesDefeated + bossesDefeated,
                 maxCampaignLevel = maxOf(prev.maxCampaignLevel, campaignLevelReached),
+                bestComboMultiplier = maxOf(prev.bestComboMultiplier, maxComboMultiplier),
                 coins = prev.coins + coinsEarned
             )
             return isNew
+        }
+
+        override suspend fun recordCampaignVictory(
+            levelNumber: Int,
+            starsEarned: Int,
+            baseRewardCoins: Int,
+            damageTaken: Int,
+            score: Int,
+            starsCollected: Int,
+            survivalMs: Long,
+            coinsEarnedInRun: Int,
+            asteroidsDestroyed: Int,
+            bossesDefeated: Int,
+            maxComboMultiplier: Int,
+            currentDayEpoch: Long
+        ): CampaignClearResult {
+            val prev = state.value
+            val isFirst = (prev.campaignStars[levelNumber] ?: 0) == 0
+            val bonus = if (isFirst) baseRewardCoins else (baseRewardCoins / 3).coerceAtLeast(10)
+            val updatedStars = prev.campaignStars.toMutableMap().apply {
+                put(levelNumber, maxOf(this[levelNumber] ?: 0, starsEarned))
+            }
+            state.value = prev.copy(
+                coins = prev.coins + coinsEarnedInRun + bonus,
+                highestUnlockedCampaignLevel = maxOf(prev.highestUnlockedCampaignLevel, (levelNumber + 1).coerceAtMost(10)),
+                campaignStars = updatedStars
+            )
+            return CampaignClearResult(bonus, isFirst, score > prev.highScore)
         }
 
         override suspend fun setMusicEnabled(enabled: Boolean) {
@@ -77,6 +109,10 @@ class ExampleRobolectricTest {
 
         override suspend fun setAutoShootEnabled(enabled: Boolean) {
             state.value = state.value.copy(autoShootEnabled = enabled)
+        }
+
+        override suspend fun setScreenShakeEnabled(enabled: Boolean) {
+            state.value = state.value.copy(screenShakeEnabled = enabled)
         }
 
         override suspend fun unlockShip(shipId: ShipId, priceCoins: Int): Boolean {
@@ -145,7 +181,7 @@ class ExampleRobolectricTest {
         override suspend fun claimDailyMission(missionId: String, currentDayEpoch: Long): Int {
             val cur = state.value
             if (missionId in cur.claimedDailyMissionIds) return 0
-            val spec = MissionCatalog.dailyMissions.firstOrNull { it.id == missionId } ?: return 0
+            val spec = MissionCatalog.byId(missionId) ?: return 0
             state.value = cur.copy(
                 coins = cur.coins + spec.rewardCoins,
                 claimedDailyMissionIds = cur.claimedDailyMissionIds + missionId
@@ -209,7 +245,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `main menu, hangar, weapon armory, rewards center, settings, and gameplay work`() {
+    fun `main menu, campaign galaxy map, hangar, weapon armory, rewards center, settings, and gameplay work`() {
         val repo = FakeRecordsRepository()
         val audio = FakeAudioController()
         val viewModel = CosmicViewModel(repo, audio)
@@ -223,8 +259,22 @@ class ExampleRobolectricTest {
 
         composeRule.onNodeWithText("COSMIC BREAKER").assertIsDisplayed()
         composeRule.onNodeWithTag("play_now_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("campaign_button").assertIsDisplayed()
         composeRule.onNodeWithTag("weapons_button").assertIsDisplayed()
         composeRule.onNodeWithTag("rewards_button").assertIsDisplayed()
+
+        // Campaign Galaxy Map: view stages & launch Level 1, then go back
+        composeRule.onNodeWithTag("campaign_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("GALAXY CAMPAIGN").assertIsDisplayed()
+        composeRule.onNodeWithTag("campaign_level_1").assertIsDisplayed()
+        composeRule.onNodeWithTag("launch_campaign_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("hud_score_text").assertIsDisplayed()
+        composeRule.onNodeWithTag("pause_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("pause_main_menu_button").performClick()
+        composeRule.waitForIdle()
 
         // Weapon Armory: unlock Double Laser
         composeRule.onNodeWithTag("weapons_button").performClick()
@@ -255,16 +305,18 @@ class ExampleRobolectricTest {
         composeRule.onNodeWithTag("back_button").performClick()
         composeRule.waitForIdle()
 
-        // Settings: toggle music, sfx, autoshoot
+        // Settings: toggle music, sfx, autoshoot, screen shake
         composeRule.onNodeWithTag("settings_button").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("music_toggle").performClick()
         composeRule.onNodeWithTag("sfx_toggle").performClick()
         composeRule.onNodeWithTag("autoshoot_toggle").performClick()
+        composeRule.onNodeWithTag("shake_toggle").performClick()
         composeRule.waitForIdle()
         assertFalse(repo.state.value.musicEnabled)
         assertFalse(repo.state.value.sfxEnabled)
         assertTrue(repo.state.value.autoShootEnabled)
+        assertFalse(repo.state.value.screenShakeEnabled)
         composeRule.onNodeWithTag("back_button").performClick()
         composeRule.waitForIdle()
 

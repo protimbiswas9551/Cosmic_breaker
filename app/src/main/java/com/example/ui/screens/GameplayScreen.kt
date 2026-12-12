@@ -2,6 +2,12 @@ package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -32,10 +38,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -50,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -64,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.game.GameMode
 import com.example.game.GamePhase
 import com.example.game.GameWorldState
 import com.example.game.PowerUpKind
@@ -79,6 +90,7 @@ import com.example.ui.canvas.drawPowerUpItem
 import com.example.ui.canvas.drawSpaceship
 import com.example.ui.canvas.drawWeaponUpgradeItem
 import com.example.ui.components.BossHealthBarOverlay
+import com.example.ui.components.ComboMultiplierBadge
 import com.example.ui.components.HudLifeShipIcon
 import com.example.ui.components.NeonArcadeButton
 import com.example.ui.components.PowerUpTimerPill
@@ -88,10 +100,12 @@ import com.example.ui.theme.CosmicPurple
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ExplosionOrange
+import com.example.ui.theme.MagnetMagenta
 import com.example.ui.theme.NebulaSurface
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.SpaceVoidBlack
 import com.example.ui.theme.StarGold
+import com.example.ui.theme.StarGoldBright
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarningRed
@@ -104,6 +118,7 @@ fun GameplayScreen(
     world: GameWorldState,
     bestScore: Int,
     autoShootEnabled: Boolean,
+    screenShakeEnabled: Boolean = true,
     onViewportChanged: (Float, Float) -> Unit,
     onShipDragDeltaPx: (Float, Float) -> Unit,
     onShootHeld: (Boolean) -> Unit,
@@ -111,6 +126,8 @@ fun GameplayScreen(
     onPause: () -> Unit,
     onResume: () -> Unit,
     onRestart: () -> Unit,
+    onNextCampaignLevel: () -> Unit = {},
+    onOpenCampaignMap: () -> Unit = {},
     onMainMenu: () -> Unit
 ) {
     var canvasWidthPx by remember { mutableFloatStateOf(1f) }
@@ -120,6 +137,7 @@ fun GameplayScreen(
         when (world.phase) {
             GamePhase.PLAYING -> onPause()
             GamePhase.PAUSED -> onResume()
+            GamePhase.VICTORY -> if (world.gameMode == GameMode.CAMPAIGN) onOpenCampaignMap() else onMainMenu()
             GamePhase.GAME_OVER, GamePhase.IDLE -> onMainMenu()
         }
     }
@@ -145,11 +163,12 @@ fun GameplayScreen(
                     }
                 }
         ) {
-            val shakeOffset = if (world.screenShakeSec > 0f && world.phase == GamePhase.PLAYING) {
-                val intensity = (world.screenShakeSec / 0.35f) * 14f
+            val shakeOffset = if (screenShakeEnabled && world.screenShakeSec > 0f && world.phase == GamePhase.PLAYING) {
+                val mag = world.screenShakeIntensity.coerceIn(0.15f, 1.2f) * 20f *
+                    (world.screenShakeSec / 0.28f).coerceIn(0.35f, 1.0f)
                 Offset(
-                    x = sin(world.totalTimeSec * 90f) * intensity,
-                    y = sin(world.totalTimeSec * 73f + 1.2f) * intensity
+                    x = sin(world.totalTimeSec * 96f) * mag,
+                    y = sin(world.totalTimeSec * 77f + 1.3f) * mag
                 )
             } else {
                 Offset.Zero
@@ -205,7 +224,16 @@ fun GameplayScreen(
             drawContext.canvas.restore()
         }
 
-        // Top HUD + Boss Health Bar
+        // Screen flash overlay for boss defeats & heavy impacts
+        if (world.screenFlashAlpha > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.White.copy(alpha = world.screenFlashAlpha.coerceIn(0f, 0.55f)))
+            )
+        }
+
+        // Top HUD + Boss Health Bar + Combo Meter
         if (world.phase == GamePhase.PLAYING || world.phase == GamePhase.PAUSED) {
             Column(
                 modifier = Modifier
@@ -220,6 +248,11 @@ fun GameplayScreen(
                     verticalAlignment = Alignment.Top
                 ) {
                     // Upper Left: Current Score, Survival Time, Coins
+                    val levelHeader = if (world.gameMode == GameMode.CAMPAIGN && world.activeCampaignLevel != null) {
+                        "LV.${world.activeCampaignLevel.levelNumber} • ${world.activeCampaignLevel.name.uppercase()}"
+                    } else {
+                        "${stringResource(R.string.hud_score_label)} • SEC ${world.campaignLevel}"
+                    }
                     Column(
                         modifier = Modifier
                             .clip(RoundedCornerShape(12.dp))
@@ -228,7 +261,7 @@ fun GameplayScreen(
                             .padding(horizontal = 12.dp, vertical = 6.dp)
                     ) {
                         Text(
-                            text = "${stringResource(R.string.hud_score_label)} • SEC ${world.campaignLevel}",
+                            text = levelHeader,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = NeonCyan
                         )
@@ -241,8 +274,15 @@ fun GameplayScreen(
                             color = TextPrimary,
                             modifier = Modifier.testTag("hud_score_text")
                         )
+                        val campaignSpec = world.activeCampaignLevel
+                        val subline = if (world.gameMode == GameMode.CAMPAIGN && campaignSpec != null && campaignSpec.bossKind == null) {
+                            val secLeft = (campaignSpec.targetSurvivalSec - world.survivalTimeSec).coerceAtLeast(0f).toInt()
+                            "${secLeft}s LEFT • ${world.score}/${campaignSpec.targetScore} • +${world.coinsEarnedThisRun}C"
+                        } else {
+                            "${formatSurvivalTime(world.survivalTimeSec)}  •  +${world.coinsEarnedThisRun}C"
+                        }
                         Text(
-                            text = "${formatSurvivalTime(world.survivalTimeSec)}  •  +${world.coinsEarnedThisRun}C",
+                            text = subline,
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = StarGold
                         )
@@ -316,11 +356,22 @@ fun GameplayScreen(
                     )
                 }
 
-                // Boss Warning / Sector Cleared Banner
+                // Live Combo Multiplier & Tier Announcement
+                if (world.comboCount > 0 || world.comboAnnouncementText != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    ComboMultiplierBadge(
+                        comboCount = world.comboCount,
+                        comboMultiplier = world.comboMultiplier,
+                        comboTimerSec = world.comboTimerSec,
+                        announcementText = world.comboAnnouncementText
+                    )
+                }
+
+                // Boss Warning / Level Banner
                 val announce = world.bossAnnouncementText
                 if (announce != null && world.bossAnnouncementSec > 0f) {
                     Spacer(modifier = Modifier.height(8.dp))
-                    val isWarning = announce.startsWith("WARNING")
+                    val isWarning = announce.startsWith("WARNING") || announce.startsWith("FINAL BOSS")
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = DeepNavy.copy(alpha = 0.88f),
@@ -495,7 +546,7 @@ fun GameplayScreen(
                     Column(
                         modifier = Modifier.padding(24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.pause_title),
@@ -503,7 +554,7 @@ fun GameplayScreen(
                             color = NeonCyan,
                             textAlign = TextAlign.Center
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
+                        Spacer(modifier = Modifier.height(2.dp))
                         NeonArcadeButton(
                             text = stringResource(R.string.pause_resume),
                             onClick = onResume,
@@ -519,11 +570,191 @@ fun GameplayScreen(
                             testTag = "restart_button",
                             icon = Icons.Default.Refresh
                         )
+                        if (world.gameMode == GameMode.CAMPAIGN) {
+                            NeonArcadeButton(
+                                text = stringResource(R.string.victory_galaxy_map),
+                                onClick = onOpenCampaignMap,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "pause_galaxy_map_button",
+                                icon = Icons.Default.Explore
+                            )
+                        }
                         NeonArcadeButton(
                             text = stringResource(R.string.pause_main_menu),
                             onClick = onMainMenu,
                             modifier = Modifier.fillMaxWidth(),
                             testTag = "pause_main_menu_button",
+                            icon = Icons.Default.Home
+                        )
+                    }
+                }
+            }
+        }
+
+        // Campaign Victory Overlay (with special Final Boss celebration on Level 10)
+        AnimatedVisibility(
+            visible = world.phase == GamePhase.VICTORY,
+            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            exit = fadeOut()
+        ) {
+            val isFinalVictory = world.activeCampaignLevel?.levelNumber == 10
+            val pulseTransition = rememberInfiniteTransition(label = "victoryPulse")
+            val starPulse by pulseTransition.animateFloat(
+                initialValue = 0.95f,
+                targetValue = 1.08f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "victoryStarScale"
+            )
+
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(SpaceVoidBlack.copy(alpha = 0.74f))
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 410.dp)
+                        .testTag("campaign_victory_overlay"),
+                    shape = RoundedCornerShape(24.dp),
+                    color = DeepNavy.copy(alpha = 0.94f),
+                    border = BorderStroke(
+                        2.dp,
+                        Brush.linearGradient(
+                            if (isFinalVictory) listOf(StarGoldBright, MagnetMagenta, NeonCyan)
+                            else listOf(NeonCyan, StarGold, ElectricBlue)
+                        )
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = if (isFinalVictory) {
+                                stringResource(R.string.victory_final_title)
+                            } else {
+                                stringResource(R.string.victory_title)
+                            },
+                            style = MaterialTheme.typography.displayMedium.copy(
+                                fontWeight = FontWeight.ExtraBold,
+                                shadow = Shadow(StarGold.copy(alpha = 0.65f), blurRadius = 18f)
+                            ),
+                            color = if (isFinalVictory) StarGoldBright else NeonCyan,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (isFinalVictory) {
+                                stringResource(R.string.victory_final_subtitle)
+                            } else {
+                                val lv = world.activeCampaignLevel
+                                "LEVEL ${lv?.levelNumber ?: world.campaignLevel}: ${lv?.name?.uppercase() ?: ""}"
+                            },
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (isFinalVictory) MagnetMagenta else StarGold,
+                            textAlign = TextAlign.Center
+                        )
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        // 3-Star Rating Display
+                        Row(
+                            modifier = Modifier.scale(if (isFinalVictory) starPulse else 1f),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            for (s in 1..3) {
+                                val earned = s <= world.campaignVictoryStars
+                                Icon(
+                                    imageVector = if (earned) Icons.Default.Star else Icons.Default.StarBorder,
+                                    contentDescription = null,
+                                    tint = if (earned) StarGoldBright else TextSecondary.copy(alpha = 0.4f),
+                                    modifier = Modifier.size(44.dp)
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(CosmicIndigo.copy(alpha = 0.58f))
+                                .border(1.dp, StarGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            StatRow(
+                                label = stringResource(R.string.game_over_final_score),
+                                value = world.score.toString(),
+                                highlight = NeonCyan
+                            )
+                            StatRow(
+                                label = if (world.campaignVictoryFirstClear) "FIRST CLEAR BONUS" else "REPLAY BONUS",
+                                value = "+${world.campaignVictoryRewardCoins} C",
+                                highlight = StarGoldBright
+                            )
+                            StatRow(
+                                label = "TOTAL COINS EARNED",
+                                value = "+${world.coinsEarnedThisRun + world.campaignVictoryRewardCoins} C",
+                                highlight = StarGold
+                            )
+                            StatRow(
+                                label = "PEAK COMBO",
+                                value = "${world.maxComboThisRun}X",
+                                highlight = MagnetMagenta
+                            )
+                            StatRow(
+                                label = "HULL DAMAGE TAKEN",
+                                value = world.damageTakenThisRun.toString(),
+                                highlight = if (world.damageTakenThisRun == 0) NeonCyan else TextPrimary
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(18.dp))
+
+                        if (!isFinalVictory) {
+                            NeonArcadeButton(
+                                text = stringResource(R.string.victory_next_level),
+                                onClick = onNextCampaignLevel,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "victory_next_level_button",
+                                icon = Icons.Default.PlayArrow,
+                                isPrimary = true
+                            )
+                        } else {
+                            NeonArcadeButton(
+                                text = stringResource(R.string.victory_replay),
+                                onClick = onRestart,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "victory_replay_button",
+                                icon = Icons.Default.Refresh,
+                                isPrimary = true
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        NeonArcadeButton(
+                            text = stringResource(R.string.victory_galaxy_map),
+                            onClick = onOpenCampaignMap,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "victory_galaxy_map_button",
+                            icon = Icons.Default.Explore
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        NeonArcadeButton(
+                            text = stringResource(R.string.game_over_main_menu),
+                            onClick = onMainMenu,
+                            modifier = Modifier.fillMaxWidth(),
+                            testTag = "victory_main_menu_button",
                             icon = Icons.Default.Home
                         )
                     }
@@ -623,13 +854,18 @@ fun GameplayScreen(
                                 highlight = ExplosionOrange
                             )
                             StatRow(
+                                label = "PEAK COMBO",
+                                value = "${world.maxComboThisRun}X",
+                                highlight = MagnetMagenta
+                            )
+                            StatRow(
                                 label = stringResource(R.string.game_over_survival_time),
                                 value = formatSurvivalTime(world.survivalTimeSec),
                                 highlight = TextPrimary
                             )
                         }
 
-                        Spacer(modifier = Modifier.height(20.dp))
+                        Spacer(modifier = Modifier.height(18.dp))
 
                         NeonArcadeButton(
                             text = stringResource(R.string.game_over_play_again),
@@ -639,7 +875,17 @@ fun GameplayScreen(
                             icon = Icons.Default.Refresh,
                             isPrimary = true
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        if (world.gameMode == GameMode.CAMPAIGN) {
+                            Spacer(modifier = Modifier.height(10.dp))
+                            NeonArcadeButton(
+                                text = stringResource(R.string.victory_galaxy_map),
+                                onClick = onOpenCampaignMap,
+                                modifier = Modifier.fillMaxWidth(),
+                                testTag = "game_over_galaxy_map_button",
+                                icon = Icons.Default.Explore
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
                         NeonArcadeButton(
                             text = stringResource(R.string.game_over_main_menu),
                             onClick = onMainMenu,

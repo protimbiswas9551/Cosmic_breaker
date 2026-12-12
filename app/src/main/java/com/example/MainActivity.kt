@@ -21,6 +21,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.CosmicViewModel
 import com.example.game.ScreenRoute
+import com.example.ui.screens.CampaignMapScreen
 import com.example.ui.screens.GameplayScreen
 import com.example.ui.screens.HighScoreScreen
 import com.example.ui.screens.HowToPlayScreen
@@ -94,12 +95,16 @@ fun CosmicBreakerApp(viewModel: CosmicViewModel) {
             animationSpec = tween(durationMillis = 260),
             label = "screenCrossfade"
         ) { screen ->
+            val dayEpoch = viewModel.currentDayEpoch()
             when (screen) {
                 ScreenRoute.MAIN_MENU -> MainMenuScreen(
                     world = world,
                     highScore = records.highScore,
                     coins = records.coins,
+                    campaignStars = records.totalCampaignStars,
+                    readyRewardsCount = records.readyRewardsCount(dayEpoch),
                     onPlayNow = { viewModel.startMission() },
+                    onCampaign = { viewModel.navigateTo(ScreenRoute.CAMPAIGN_MAP) },
                     onSpaceships = { viewModel.navigateTo(ScreenRoute.SPACESHIP_HANGAR) },
                     onWeapons = { viewModel.navigateTo(ScreenRoute.WEAPON_ARMORY) },
                     onRewards = { viewModel.navigateTo(ScreenRoute.REWARDS) },
@@ -108,10 +113,18 @@ fun CosmicBreakerApp(viewModel: CosmicViewModel) {
                     onHighScore = { viewModel.navigateTo(ScreenRoute.HIGH_SCORE) }
                 )
 
+                ScreenRoute.CAMPAIGN_MAP -> CampaignMapScreen(
+                    world = world,
+                    records = records,
+                    onLaunchLevel = viewModel::startCampaignLevel,
+                    onBack = { viewModel.navigateTo(ScreenRoute.MAIN_MENU) }
+                )
+
                 ScreenRoute.GAMEPLAY -> GameplayScreen(
                     world = world,
                     bestScore = records.highScore,
                     autoShootEnabled = records.autoShootEnabled,
+                    screenShakeEnabled = records.screenShakeEnabled,
                     onViewportChanged = viewModel::updateViewportSize,
                     onShipDragDeltaPx = viewModel::onShipDragDeltaPx,
                     onShootHeld = viewModel::setShootHeld,
@@ -119,6 +132,8 @@ fun CosmicBreakerApp(viewModel: CosmicViewModel) {
                     onPause = viewModel::pauseMission,
                     onResume = viewModel::resumeMission,
                     onRestart = viewModel::restartMission,
+                    onNextCampaignLevel = viewModel::startNextCampaignLevel,
+                    onOpenCampaignMap = { viewModel.navigateTo(ScreenRoute.CAMPAIGN_MAP) },
                     onMainMenu = { viewModel.navigateTo(ScreenRoute.MAIN_MENU) }
                 )
 
@@ -145,7 +160,7 @@ fun CosmicBreakerApp(viewModel: CosmicViewModel) {
                 ScreenRoute.REWARDS -> RewardsScreen(
                     world = world,
                     records = records,
-                    currentDayEpoch = viewModel.currentDayEpoch(),
+                    currentDayEpoch = dayEpoch,
                     rewardCelebration = rewardCelebration,
                     onClaimDailyMission = viewModel::claimDailyMission,
                     onClaimAchievement = viewModel::claimAchievement,
@@ -165,6 +180,7 @@ fun CosmicBreakerApp(viewModel: CosmicViewModel) {
                     onToggleMusic = viewModel::setMusicEnabled,
                     onToggleSfx = viewModel::setSfxEnabled,
                     onToggleAutoShoot = viewModel::setAutoShootEnabled,
+                    onToggleShake = viewModel::setScreenShakeEnabled,
                     onResetRecords = viewModel::resetRecords,
                     onBack = { viewModel.navigateTo(ScreenRoute.MAIN_MENU) }
                 )

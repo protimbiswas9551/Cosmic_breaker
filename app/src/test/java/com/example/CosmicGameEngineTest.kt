@@ -2,19 +2,22 @@ package com.example
 
 import com.example.audio.AudioController
 import com.example.audio.SoundEffect
+import com.example.data.CampaignClearResult
 import com.example.data.CosmicRecords
 import com.example.data.RecordsRepository
 import com.example.game.AchievementId
 import com.example.game.ActivePowerUps
 import com.example.game.Asteroid
 import com.example.game.AsteroidKind
-import com.example.game.BossEntity
 import com.example.game.BossKind
+import com.example.game.CampaignCatalog
 import com.example.game.Collectible
 import com.example.game.CollectibleKind
+import com.example.game.ComboSystem
 import com.example.game.CosmicGameEngine
 import com.example.game.CosmicViewModel
 import com.example.game.EngineTrail
+import com.example.game.GameMode
 import com.example.game.GamePhase
 import com.example.game.MissionCatalog
 import com.example.game.PowerUpItem
@@ -37,6 +40,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -154,7 +158,7 @@ class CosmicGameEngineTest {
         assertTrue(engine.fireLaserOnce())
         assertEquals(5, engine.world.lasers.size)
 
-        // 6. Plasma Cannon spawns heavy orb bolt
+        // 6. Plasma Cannon spawns heavy orb bolt & causes recoil shake
         engine.injectForTest { state ->
             state.copy(
                 lasers = emptyList(),
@@ -168,6 +172,7 @@ class CosmicGameEngineTest {
         assertTrue(engine.fireLaserOnce())
         assertEquals(1, engine.world.lasers.size)
         assertEquals(WeaponType.PLASMA_CANNON, engine.world.lasers.first().weaponType)
+        assertTrue(engine.world.screenShakeSec > 0f)
         assertTrue(sounds.contains(SoundEffect.ENERGY_BLAST_SHOOT))
 
         // 7. Missile Launcher Lv.3 launches 2 homing missiles
@@ -283,6 +288,145 @@ class CosmicGameEngineTest {
         repeat(30) { engine.stepGame(0.016f) }
         val largeRock = engine.world.asteroids.first { it.id == 901L }
         assertEquals(4.0f, largeRock.hp, 0.01f)
+    }
+
+    @Test
+    fun `combo multiplier scales 2x 3x 5x 10x, multiplies score, and resets on damage or expiry`() {
+        assertEquals(1, ComboSystem.multiplierForCount(1))
+        assertEquals(2, ComboSystem.multiplierForCount(2))
+        assertEquals(3, ComboSystem.multiplierForCount(5))
+        assertEquals(5, ComboSystem.multiplierForCount(10))
+        assertEquals(10, ComboSystem.multiplierForCount(20))
+
+        val engine = CosmicGameEngine(random = Random(42))
+        engine.startNewGame()
+
+        // Destroy 2 small asteroids quickly -> triggers 2X combo & banner
+        repeat(2) { idx ->
+            engine.injectForTest { state ->
+                state.copy(
+                    asteroids = listOf(
+                        Asteroid(
+                            id = 1200L + idx,
+                            x = 0.5f,
+                            y = 0.72f,
+                            vx = 0f,
+                            vy = 0f,
+                            radiusW = 0.04f,
+                            rotationRad = 0f,
+                            rotationSpeed = 0f,
+                            kind = AsteroidKind.SMALL_FAST,
+                            vertexScales = listOf(1f, 1f, 1f, 1f, 1f, 1f, 1f),
+                            craterOffsets = emptyList(),
+                            swayAmplitude = 0f,
+                            swayFrequency = 0f,
+                            hp = 1.0f,
+                            maxHp = 1.0f
+                        )
+                    )
+                )
+            }
+            assertTrue(engine.fireLaserOnce())
+            repeat(20) { engine.stepGame(0.02f) }
+        }
+        assertEquals(2, engine.world.comboCount)
+        assertEquals(2, engine.world.comboMultiplier)
+        assertEquals("DOUBLE COMBO! 2X", engine.world.comboAnnouncementText)
+        assertTrue(engine.world.score >= 45) // 15 + (15 * 2) = 45
+
+        // Taking damage immediately resets combo
+        engine.injectForTest { state ->
+            state.copy(
+                invulnerableSec = 0f,
+                asteroids = listOf(
+                    Asteroid(
+                        id = 1299L,
+                        x = state.shipX,
+                        y = state.shipY,
+                        vx = 0f,
+                        vy = 0f,
+                        radiusW = 0.045f,
+                        rotationRad = 0f,
+                        rotationSpeed = 0f,
+                        kind = AsteroidKind.SMALL_FAST,
+                        vertexScales = listOf(1f, 1f, 1f, 1f, 1f, 1f, 1f),
+                        craterOffsets = emptyList(),
+                        swayAmplitude = 0f,
+                        swayFrequency = 0f,
+                        hp = 1f,
+                        maxHp = 1f
+                    )
+                )
+            )
+        }
+        engine.stepGame(0.016f)
+        assertEquals(0, engine.world.comboCount)
+        assertEquals(1, engine.world.comboMultiplier)
+
+        // Combo also resets when 3.2s window expires
+        engine.injectForTest { state ->
+            state.copy(comboCount = 6, comboMultiplier = 3, comboTimerSec = 0.02f, asteroids = emptyList())
+        }
+        engine.stepGame(0.05f)
+        assertEquals(0, engine.world.comboCount)
+        assertEquals(1, engine.world.comboMultiplier)
+    }
+
+    @Test
+    fun `campaign mode launches 10 levels across 4 stages, scores 1-3 stars, and defeats Final Boss`() {
+        assertEquals(10, CampaignCatalog.levels.size)
+        val lv1 = CampaignCatalog.byNumber(1)
+        val lv10 = CampaignCatalog.byNumber(10)
+        assertEquals(BossKind.COSMIC_OVERLORD, lv10.bossKind)
+
+        val engine = CosmicGameEngine(random = Random(42))
+        engine.startCampaignLevel(lv1)
+        assertEquals(GameMode.CAMPAIGN, engine.world.gameMode)
+        assertEquals(1, engine.world.activeCampaignLevel?.levelNumber)
+
+        // Meet lv1 objective with 3-star score & 0 damage
+        engine.injectForTest { state ->
+            state.copy(
+                score = lv1.threeStarScore + 10,
+                survivalTimeSec = lv1.targetSurvivalSec + 1f,
+                asteroidsDestroyed = lv1.targetAsteroids + 1,
+                damageTakenThisRun = 0,
+                asteroids = emptyList()
+            )
+        }
+        val winRes = engine.stepGame(0.02f)
+        assertTrue(winRes.justWon)
+        assertEquals(GamePhase.VICTORY, engine.world.phase)
+        assertEquals(3, engine.world.campaignVictoryStars)
+
+        // Launch Level 10 Final Boss and defeat COSMIC_OVERLORD -> VICTORY
+        engine.startCampaignLevel(lv10)
+        engine.injectForTest { state ->
+            state.copy(survivalTimeSec = 4.0f, invulnerableSec = 5f, asteroids = emptyList())
+        }
+        engine.stepGame(0.02f)
+        assertNotNull(engine.world.activeBoss)
+        assertEquals(BossKind.COSMIC_OVERLORD, engine.world.activeBoss!!.kind)
+
+        engine.injectForTest { state ->
+            state.copy(
+                score = lv10.twoStarScore,
+                asteroids = emptyList(),
+                activeBoss = state.activeBoss!!.copy(x = 0.5f, y = 0.22f, vx = 0f, hp = 0.5f)
+            )
+        }
+        assertTrue(engine.fireLaserOnce())
+        var wonFinal = false
+        repeat(45) {
+            if (!wonFinal) {
+                val r = engine.stepGame(0.02f)
+                if (r.justWon) wonFinal = true
+            }
+        }
+        assertTrue(wonFinal)
+        assertEquals(GamePhase.VICTORY, engine.world.phase)
+        assertTrue(engine.world.campaignVictoryStars >= 2)
+        assertTrue(engine.world.screenFlashAlpha > 0f)
     }
 
     @Test
@@ -542,15 +686,49 @@ class CosmicGameEngineTest {
     }
 
     @Test
-    fun `viewModel handles weapon upgrades, skins, trails, and prevents duplicate reward claims`() = runTest {
+    fun `daily missions rotate per day epoch and achievements evaluate all 9 criteria`() {
+        val day0 = MissionCatalog.dailyMissionsForEpoch(100L)
+        val day1 = MissionCatalog.dailyMissionsForEpoch(101L)
+        assertEquals(3, day0.size)
+        assertEquals(3, day1.size)
+        assertNotEquals(day0.map { it.id }, day1.map { it.id })
+
+        val fullRecords = CosmicRecords(
+            totalMissionsPlayed = 5,
+            totalAsteroidsDestroyed = 60,
+            totalStarsLifetime = 120,
+            totalSurvivalMs = 310_000L,
+            untouchableCleared = true,
+            totalBossesDefeated = 2,
+            weaponLevels = mapOf(WeaponType.BASIC_LASER to 3),
+            totalCoinsEarned = 1200,
+            campaignCompleted = true
+        )
+        AchievementId.entries.forEach { ach ->
+            assertTrue(
+                "Expected achievement ${ach.name} to be met",
+                fullRecords.achievementProgress(ach) >= ach.target
+            )
+        }
+    }
+
+    @Test
+    fun `viewModel handles campaign launch, weapon upgrades, shake toggle, and prevents duplicate reward claims`() = runTest {
         val today = System.currentTimeMillis() / 86_400_000L
+        val todaysFirstMissionId = MissionCatalog.dailyMissionsForEpoch(today).first().id
         val stateFlow = MutableStateFlow(
             CosmicRecords(
                 highScore = 100,
                 coins = 600,
-                totalAsteroidsDestroyed = 20,
+                totalMissionsPlayed = 2,
+                totalAsteroidsDestroyed = 40,
                 dailyDayEpoch = today,
-                dailyAsteroids = 30
+                dailyAsteroids = 30,
+                dailyStars = 20,
+                dailyBestScore = 400,
+                dailyBosses = 2,
+                dailyMatches = 4,
+                dailyCoins = 100
             )
         )
         val fakeRepo = object : RecordsRepository {
@@ -563,7 +741,8 @@ class CosmicGameEngineTest {
                 asteroidsDestroyed: Int,
                 bossesDefeated: Int,
                 campaignLevelReached: Int,
-                currentDayEpoch: Long
+                currentDayEpoch: Long,
+                maxComboMultiplier: Int
             ): Boolean {
                 val isNew = score > stateFlow.value.highScore
                 stateFlow.value = stateFlow.value.copy(
@@ -571,6 +750,34 @@ class CosmicGameEngineTest {
                     coins = stateFlow.value.coins + coinsEarned
                 )
                 return isNew
+            }
+
+            override suspend fun recordCampaignVictory(
+                levelNumber: Int,
+                starsEarned: Int,
+                baseRewardCoins: Int,
+                damageTaken: Int,
+                score: Int,
+                starsCollected: Int,
+                survivalMs: Long,
+                coinsEarnedInRun: Int,
+                asteroidsDestroyed: Int,
+                bossesDefeated: Int,
+                maxComboMultiplier: Int,
+                currentDayEpoch: Long
+            ): CampaignClearResult {
+                val cur = stateFlow.value
+                val isFirst = (cur.campaignStars[levelNumber] ?: 0) == 0
+                val bonus = if (isFirst) baseRewardCoins else (baseRewardCoins / 3).coerceAtLeast(10)
+                val updatedStars = cur.campaignStars.toMutableMap().apply {
+                    put(levelNumber, maxOf(this[levelNumber] ?: 0, starsEarned))
+                }
+                stateFlow.value = cur.copy(
+                    coins = cur.coins + coinsEarnedInRun + bonus,
+                    highestUnlockedCampaignLevel = maxOf(cur.highestUnlockedCampaignLevel, (levelNumber + 1).coerceAtMost(10)),
+                    campaignStars = updatedStars
+                )
+                return CampaignClearResult(bonus, isFirst, score > cur.highScore)
             }
 
             override suspend fun setMusicEnabled(enabled: Boolean) {
@@ -583,6 +790,10 @@ class CosmicGameEngineTest {
 
             override suspend fun setAutoShootEnabled(enabled: Boolean) {
                 stateFlow.value = stateFlow.value.copy(autoShootEnabled = enabled)
+            }
+
+            override suspend fun setScreenShakeEnabled(enabled: Boolean) {
+                stateFlow.value = stateFlow.value.copy(screenShakeEnabled = enabled)
             }
 
             override suspend fun unlockShip(shipId: ShipId, priceCoins: Int): Boolean {
@@ -651,7 +862,7 @@ class CosmicGameEngineTest {
             override suspend fun claimDailyMission(missionId: String, currentDayEpoch: Long): Int {
                 val cur = stateFlow.value
                 if (missionId in cur.claimedDailyMissionIds) return 0
-                val spec = MissionCatalog.dailyMissions.firstOrNull { it.id == missionId } ?: return 0
+                val spec = MissionCatalog.byId(missionId) ?: return 0
                 stateFlow.value = cur.copy(
                     coins = cur.coins + spec.rewardCoins,
                     claimedDailyMissionIds = cur.claimedDailyMissionIds + missionId
@@ -703,27 +914,35 @@ class CosmicGameEngineTest {
         assertEquals(ShipSkin.NEON_COBALT, stateFlow.value.selectedSkin)
         assertEquals(90, stateFlow.value.coins)
 
-        // Claim daily mission & achievement once, verify duplicate claims are rejected
-        vm.claimDailyMission("daily_asteroids")
+        // Screen shake toggle persists
+        vm.setScreenShakeEnabled(false)
         advanceUntilIdle()
-        assertEquals(140, stateFlow.value.coins)
+        assertFalse(stateFlow.value.screenShakeEnabled)
+
+        // Claim daily mission & achievement once, verify duplicate claims are rejected
+        val expectedMissionReward = MissionCatalog.byId(todaysFirstMissionId)!!.rewardCoins
+        vm.claimDailyMission(todaysFirstMissionId)
+        advanceUntilIdle()
+        assertEquals(90 + expectedMissionReward, stateFlow.value.coins)
         assertNotNull(vm.rewardCelebration.value)
 
-        vm.claimDailyMission("daily_asteroids")
+        vm.claimDailyMission(todaysFirstMissionId)
         advanceUntilIdle()
-        assertEquals(140, stateFlow.value.coins) // No duplicate coins!
+        assertEquals(90 + expectedMissionReward, stateFlow.value.coins) // No duplicate coins!
 
-        vm.claimAchievement(AchievementId.FIRST_BLOOD)
+        vm.claimAchievement(AchievementId.FIRST_FLIGHT)
         advanceUntilIdle()
-        assertEquals(175, stateFlow.value.coins)
+        assertEquals(90 + expectedMissionReward + AchievementId.FIRST_FLIGHT.rewardCoins, stateFlow.value.coins)
 
-        vm.claimAchievement(AchievementId.FIRST_BLOOD)
+        vm.claimAchievement(AchievementId.FIRST_FLIGHT)
         advanceUntilIdle()
-        assertEquals(175, stateFlow.value.coins) // No duplicate coins!
+        assertEquals(90 + expectedMissionReward + AchievementId.FIRST_FLIGHT.rewardCoins, stateFlow.value.coins)
 
-        // Start mission carries equipped Lv.2 Double Laser & Skin
-        vm.startMission()
+        // Launching Campaign Level 1 preserves Lv.2 Double Laser & Skin
+        vm.startCampaignLevel(1)
         assertEquals(ScreenRoute.GAMEPLAY, vm.currentScreen.value)
+        assertEquals(GameMode.CAMPAIGN, vm.worldState.value.gameMode)
+        assertEquals(1, vm.worldState.value.activeCampaignLevel?.levelNumber)
         assertTrue(isEngineOn)
         assertEquals(WeaponType.DOUBLE_LASER, vm.worldState.value.activeWeaponType)
         assertEquals(2, vm.worldState.value.activeWeaponLevel)

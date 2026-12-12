@@ -26,13 +26,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -81,6 +84,7 @@ import com.example.ui.theme.CrystalBlue
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ExplosionOrange
+import com.example.ui.theme.MagnetMagenta
 import com.example.ui.theme.NebulaSurface
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ShieldCyan
@@ -140,6 +144,32 @@ fun HowToPlayScreen(
                             trail = world.selectedTrail
                         )
                     }
+                }
+
+                TutorialCard(
+                    title = "10-LEVEL GALAXY CAMPAIGN",
+                    description = "Conquer 4 space stages from The Outer Rim to Cosmic Overlord. Earn 1–3 stars per level based on score and hull integrity!",
+                    accent = CrystalBlue
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Explore,
+                        contentDescription = null,
+                        tint = CrystalBlue,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+
+                TutorialCard(
+                    title = "COMBO MULTIPLIERS (UP TO 10X)",
+                    description = "Destroy asteroids rapidly within 3.2s to build 2X, 3X, 5X, and 10X combo multipliers for huge scores and bonus coins. Taking damage resets your combo!",
+                    accent = MagnetMagenta
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Whatshot,
+                        contentDescription = null,
+                        tint = MagnetMagenta,
+                        modifier = Modifier.size(36.dp)
+                    )
                 }
 
                 TutorialCard(
@@ -216,7 +246,7 @@ fun HowToPlayScreen(
 
                 TutorialCard(
                     title = "STARS, CRYSTALS & COINS",
-                    description = "Collect stars (+10), crystals (+50), and Cosmic Coins. Claim Daily Missions & Achievements in the Rewards Center!",
+                    description = "Collect stars (+10), crystals (+50), and Cosmic Coins. Claim rotating Daily Missions & 9 Achievements in the Rewards Center!",
                     accent = StarGold
                 ) {
                     Canvas(modifier = Modifier.size(64.dp)) {
@@ -357,6 +387,7 @@ fun SettingsScreen(
     onToggleMusic: (Boolean) -> Unit,
     onToggleSfx: (Boolean) -> Unit,
     onToggleAutoShoot: (Boolean) -> Unit,
+    onToggleShake: (Boolean) -> Unit,
     onResetRecords: () -> Unit,
     onBack: () -> Unit
 ) {
@@ -413,6 +444,15 @@ fun SettingsScreen(
                     checked = records.autoShootEnabled,
                     testTag = "autoshoot_toggle",
                     onCheckedChange = onToggleAutoShoot
+                )
+
+                AudioToggleCard(
+                    title = stringResource(R.string.settings_shake_label),
+                    subtitle = stringResource(R.string.settings_shake_desc),
+                    icon = Icons.Default.Vibration,
+                    checked = records.screenShakeEnabled,
+                    testTag = "shake_toggle",
+                    onCheckedChange = onToggleShake
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))
@@ -534,22 +574,34 @@ fun HighScoreScreen(
                     accent = StarGold
                 )
                 RecordStatCard(
+                    label = "CAMPAIGN PROGRESS",
+                    value = "${records.completedCampaignLevelsCount}/10 • ${records.totalCampaignStars}★",
+                    icon = Icons.Default.Explore,
+                    accent = NeonCyan
+                )
+                RecordStatCard(
+                    label = "PEAK COMBO MULTIPLIER",
+                    value = "${records.bestComboMultiplier}X",
+                    icon = Icons.Default.Whatshot,
+                    accent = MagnetMagenta
+                )
+                RecordStatCard(
                     label = stringResource(R.string.high_score_best_time),
                     value = formatSurvivalTime(records.bestSurvivalMs / 1000f),
                     icon = Icons.Default.Timer,
                     accent = NeonCyan
                 )
                 RecordStatCard(
+                    label = "TOTAL TIME IN SPACE",
+                    value = formatSurvivalTime(records.totalSurvivalMs / 1000f),
+                    icon = Icons.Default.Timer,
+                    accent = CrystalBlue
+                )
+                RecordStatCard(
                     label = "BOSSES DEFEATED",
                     value = records.totalBossesDefeated.toString(),
                     icon = Icons.Default.Warning,
                     accent = WarningRed
-                )
-                RecordStatCard(
-                    label = "HIGHEST CAMPAIGN SECTOR",
-                    value = "SECTOR ${records.maxCampaignLevel}",
-                    icon = Icons.Default.RocketLaunch,
-                    accent = ExplosionOrange
                 )
                 RecordStatCard(
                     label = stringResource(R.string.high_score_best_stars),
