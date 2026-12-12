@@ -24,11 +24,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.EmojiEvents
-import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.RocketLaunch
@@ -38,6 +36,7 @@ import androidx.compose.material.icons.filled.Stars
 import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,11 +45,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -64,16 +62,16 @@ import com.example.ui.components.CosmicTopBar
 import com.example.ui.components.NeonArcadeButton
 import com.example.ui.components.RewardCelebrationBanner
 import com.example.ui.theme.CosmicIndigo
-import com.example.ui.theme.CosmicPurple
 import com.example.ui.theme.DeepNavy
-import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ExplosionOrange
 import com.example.ui.theme.NebulaSurface
+import com.example.ui.theme.NeonBorder
 import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.SpaceVoidBlack
 import com.example.ui.theme.StarGold
+import com.example.ui.theme.StarGoldBright
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.ui.theme.WarningRed
 
 @Composable
 fun RewardsScreen(
@@ -126,37 +124,42 @@ fun RewardsScreen(
                     .widthIn(max = 600.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Coin Economy Summary Card
+                // Clean Telemetry Summary Strip
                 Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = CosmicIndigo.copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, StarGold.copy(alpha = 0.65f))
+                    shape = RoundedCornerShape(10.dp),
+                    color = DeepNavy.copy(alpha = 0.90f),
+                    border = BorderStroke(1.dp, NeonBorder)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(vertical = 12.dp, horizontal = 14.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         EconomyStat(
                             label = "AVAILABLE",
                             value = "${records.coins} C",
                             color = StarGold
                         )
+                        Box(modifier = Modifier.size(width = 1.dp, height = 28.dp).background(NeonBorder))
                         EconomyStat(
                             label = "EARNED",
                             value = "${records.totalCoinsEarned} C",
                             color = NeonCyan
                         )
+                        Box(modifier = Modifier.size(width = 1.dp, height = 28.dp).background(NeonBorder))
                         EconomyStat(
-                            label = "ACHIEVEMENTS",
+                            label = "BADGES",
                             value = "$unlockedAchievementsCount / ${AchievementId.entries.size}",
-                            color = CosmicPurple
+                            color = TextPrimary
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(2.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -169,11 +172,11 @@ fun RewardsScreen(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = null,
                             tint = TextSecondary,
-                            modifier = Modifier.size(14.dp)
+                            modifier = Modifier.size(13.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "ROTATES EVERY 24H",
+                            text = "24H ROTATION",
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                             color = TextSecondary
                         )
@@ -187,7 +190,7 @@ fun RewardsScreen(
 
                     RewardProgressCard(
                         title = mission.title,
-                        subtitle = "Progress: ${progress.coerceAtMost(mission.target)} / ${mission.target}",
+                        subtitle = "${progress.coerceAtMost(mission.target)} / ${mission.target}",
                         rewardCoins = mission.rewardCoins,
                         fraction = (progress.toFloat() / mission.target.toFloat()).coerceIn(0f, 1f),
                         claimed = claimed,
@@ -199,7 +202,7 @@ fun RewardsScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(6.dp))
                 SectionHeader(title = "CAREER ACHIEVEMENTS", accent = StarGold)
 
                 AchievementId.entries.forEach { ach ->
@@ -222,21 +225,21 @@ fun RewardsScreen(
                 }
 
                 if (records.recentRewards.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SectionHeader(title = "RECENT REWARD LEDGER", accent = CosmicPurple)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    SectionHeader(title = "REWARD LEDGER", accent = TextSecondary)
                     Surface(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(10.dp),
                         color = DeepNavy.copy(alpha = 0.88f),
-                        border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.4f))
+                        border = BorderStroke(1.dp, NeonBorder)
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            records.recentRewards.take(8).forEach { entry ->
-                                Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            records.recentRewards.take(8).forEachIndexed { idx, entry ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
                                     Icon(
                                         imageVector = Icons.Default.Stars,
                                         contentDescription = null,
@@ -249,6 +252,9 @@ fun RewardsScreen(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = TextSecondary
                                     )
+                                }
+                                if (idx < minOf(records.recentRewards.size, 8) - 1) {
+                                    HorizontalDivider(color = NeonBorder.copy(alpha = 0.45f))
                                 }
                             }
                         }
@@ -297,7 +303,7 @@ private fun EconomyStat(
         Spacer(modifier = Modifier.height(2.dp))
         Text(
             text = value,
-            style = MaterialTheme.typography.titleLarge,
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = color
         )
     }
@@ -305,18 +311,23 @@ private fun EconomyStat(
 
 @Composable
 private fun SectionHeader(title: String, accent: Color) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = Icons.Default.AutoAwesome,
-            contentDescription = null,
-            tint = accent,
-            modifier = Modifier.size(18.dp)
-        )
-        Spacer(modifier = Modifier.width(8.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.labelLarge,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            ),
             color = accent
+        )
+        HorizontalDivider(
+            modifier = Modifier.weight(1f),
+            thickness = 1.dp,
+            color = NeonBorder.copy(alpha = 0.65f)
         )
     }
 }
@@ -335,11 +346,11 @@ private fun RewardProgressCard(
     onClaim: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = DeepNavy.copy(alpha = 0.88f),
+        shape = RoundedCornerShape(10.dp),
+        color = if (ready) CosmicIndigo.copy(alpha = 0.96f) else DeepNavy.copy(alpha = 0.88f),
         border = BorderStroke(
-            width = if (ready) 1.5.dp else 1.dp,
-            color = if (ready) StarGold else accent.copy(alpha = 0.35f)
+            width = 1.dp,
+            color = if (ready) StarGold.copy(alpha = 0.75f) else NeonBorder
         )
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
@@ -350,17 +361,17 @@ private fun RewardProgressCard(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(CosmicIndigo.copy(alpha = 0.78f))
-                        .border(1.dp, accent.copy(alpha = 0.55f), RoundedCornerShape(12.dp)),
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(SpaceVoidBlack.copy(alpha = 0.65f))
+                        .border(1.dp, NeonBorder, RoundedCornerShape(8.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = if (claimed) Icons.Default.CheckCircle else icon,
                         contentDescription = null,
                         tint = if (claimed) ExplosionOrange else accent,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -378,36 +389,26 @@ private fun RewardProgressCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(10.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.MonetizationOn,
-                        contentDescription = null,
-                        tint = StarGold,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                        text = "+$rewardCoins",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = StarGold
-                    )
-                }
+                Text(
+                    text = "+$rewardCoins C",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                    color = StarGoldBright
+                )
             }
 
             Spacer(modifier = Modifier.height(8.dp))
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
                     .background(NebulaSurface)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(Brush.horizontalGradient(listOf(accent, StarGold)))
+                        .height(4.dp)
+                        .background(if (ready) StarGold else accent)
                 )
             }
 

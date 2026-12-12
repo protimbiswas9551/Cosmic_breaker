@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Whatshot
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -77,15 +78,16 @@ import com.example.ui.components.CoinBalanceBadge
 import com.example.ui.components.CosmicTopBar
 import com.example.ui.components.NeonArcadeButton
 import com.example.ui.theme.CosmicIndigo
-import com.example.ui.theme.CosmicPurple
 import com.example.ui.theme.CrystalBlue
 import com.example.ui.theme.DeepNavy
-import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ExplosionOrange
 import com.example.ui.theme.MagnetMagenta
 import com.example.ui.theme.NebulaSurface
+import com.example.ui.theme.NeonBorder
 import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.SpaceVoidBlack
 import com.example.ui.theme.StarGold
+import com.example.ui.theme.StarGoldBright
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlin.math.sin
@@ -143,13 +145,17 @@ fun SpaceshipHangarScreen(
                 trailingContent = { CoinBalanceBadge(coins = records.coins) }
             )
 
-            // Segmented Tabs: SHIPS / SKINS / TRAILS
+            // Precision Segment Tabs
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .widthIn(max = 600.dp)
-                    .padding(horizontal = 18.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    .padding(horizontal = 18.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(DeepNavy.copy(alpha = 0.85f))
+                    .border(1.dp, NeonBorder, RoundedCornerShape(8.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 HangarTabChip(
                     label = "SHIPS",
@@ -182,44 +188,59 @@ fun SpaceshipHangarScreen(
                     .padding(horizontal = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Live Holographic Stage Previewing Ship + Skin + Engine Trail
+                // Orbital Drydock Stage (technical reticle + subtle grid)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(170.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(CosmicIndigo.copy(alpha = 0.72f), DeepNavy.copy(alpha = 0.85f))
-                            )
-                        )
-                        .border(
-                            1.dp,
-                            Brush.linearGradient(listOf(NeonCyan.copy(alpha = 0.55f), CosmicPurple.copy(alpha = 0.55f))),
-                            RoundedCornerShape(22.dp)
-                        ),
+                        .padding(top = 6.dp)
+                        .height(172.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(SpaceVoidBlack.copy(alpha = 0.65f))
+                        .border(1.dp, NeonBorder, RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cx = size.width * 0.5f
                         val cy = size.height * 0.48f
-                        val ringR = size.minDimension * 0.36f
+                        val gridStep = 36f
+                        var gx = gridStep
+                        while (gx < size.width) {
+                            drawLine(
+                                color = NeonBorder.copy(alpha = 0.25f),
+                                start = Offset(gx, 0f),
+                                end = Offset(gx, size.height),
+                                strokeWidth = 1f
+                            )
+                            gx += gridStep
+                        }
+                        var gy = gridStep
+                        while (gy < size.height) {
+                            drawLine(
+                                color = NeonBorder.copy(alpha = 0.25f),
+                                start = Offset(0f, gy),
+                                end = Offset(size.width, gy),
+                                strokeWidth = 1f
+                            )
+                            gy += gridStep
+                        }
+                        // Precision alignment ring & crosshairs
+                        val ringR = size.minDimension * 0.38f
                         drawCircle(
-                            color = NeonCyan.copy(alpha = 0.16f),
+                            color = NeonCyan.copy(alpha = 0.14f),
                             radius = ringR,
                             center = Offset(cx, cy),
-                            style = Stroke(width = 2.2f)
+                            style = Stroke(width = 1.5f)
                         )
-                        drawCircle(
-                            color = CosmicPurple.copy(alpha = 0.22f),
-                            radius = ringR * 1.18f,
-                            center = Offset(cx, cy),
-                            style = Stroke(width = 1.4f)
+                        drawLine(
+                            color = NeonCyan.copy(alpha = 0.12f),
+                            start = Offset(cx - ringR * 1.35f, cy),
+                            end = Offset(cx + ringR * 1.35f, cy),
+                            strokeWidth = 1f
                         )
 
-                        val shipScale = (size.minDimension * 0.26f).coerceIn(38f, 64f)
-                        val hoverY = sin(hoverPhase) * 9f
-                        val bank = sin(hoverPhase * 0.5f) * 10f
+                        val shipScale = (size.minDimension * 0.27f).coerceIn(40f, 66f)
+                        val hoverY = sin(hoverPhase) * 8f
+                        val bank = sin(hoverPhase * 0.5f) * 8f
                         drawSpaceship(
                             cx = cx,
                             cy = cy + hoverY,
@@ -232,21 +253,14 @@ fun SpaceshipHangarScreen(
                         )
                     }
 
-                    Surface(
+                    Text(
+                        text = "${previewShip.name}  //  ${previewSkin.displayName.uppercase()}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = NeonCyan,
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(12.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        color = DeepNavy.copy(alpha = 0.82f),
-                        border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.5f))
-                    ) {
-                        Text(
-                            text = "${previewShip.name} • ${previewSkin.displayName.uppercase()}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = NeonCyan,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                        )
-                    }
+                            .padding(12.dp)
+                    )
 
                     val badgePrice = when (activeTab) {
                         HangarTab.SHIPS -> if (previewShip.id !in records.unlockedShipIds) previewShip.priceCoins else 0
@@ -254,31 +268,28 @@ fun SpaceshipHangarScreen(
                         HangarTab.TRAILS -> if (previewTrail !in records.unlockedTrails) previewTrail.priceCoins else 0
                     }
                     if (badgePrice > 0) {
-                        Surface(
+                        Row(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(12.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            color = DeepNavy.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, StarGold.copy(alpha = 0.7f))
+                                .padding(10.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(DeepNavy.copy(alpha = 0.90f))
+                                .border(1.dp, StarGold.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Lock,
-                                    contentDescription = null,
-                                    tint = StarGold,
-                                    modifier = Modifier.size(13.dp)
-                                )
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = "$badgePrice C",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                    color = StarGold
-                                )
-                            }
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = StarGold,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "$badgePrice C",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                color = StarGoldBright
+                            )
                         }
                     }
                 }
@@ -289,7 +300,7 @@ fun SpaceshipHangarScreen(
                     HangarTab.SHIPS -> {
                         LazyRow(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(horizontal = 2.dp)
                         ) {
                             items(ShipCatalog.ships, key = { it.id.name }) { ship ->
@@ -299,18 +310,18 @@ fun SpaceshipHangarScreen(
 
                                 Surface(
                                     modifier = Modifier
-                                        .width(108.dp)
+                                        .width(102.dp)
                                         .testTag("ship_card_${ship.id.name}")
-                                        .clip(RoundedCornerShape(16.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .clickable { previewShipId = ship.id },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (cardSelected) CosmicIndigo.copy(alpha = 0.92f) else DeepNavy.copy(alpha = 0.85f),
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = if (cardSelected) CosmicIndigo else DeepNavy.copy(alpha = 0.88f),
                                     border = BorderStroke(
-                                        width = if (cardSelected) 2.dp else 1.dp,
+                                        width = if (cardSelected) 1.5.dp else 1.dp,
                                         color = when {
                                             cardSelected -> NeonCyan
-                                            cardEquipped -> StarGold.copy(alpha = 0.8f)
-                                            else -> ElectricBlue.copy(alpha = 0.35f)
+                                            cardEquipped -> StarGold.copy(alpha = 0.7f)
+                                            else -> NeonBorder
                                         }
                                     )
                                 ) {
@@ -318,7 +329,7 @@ fun SpaceshipHangarScreen(
                                         modifier = Modifier.padding(vertical = 10.dp, horizontal = 8.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally
                                     ) {
-                                        Canvas(modifier = Modifier.size(48.dp)) {
+                                        Canvas(modifier = Modifier.size(46.dp)) {
                                             drawSpaceship(
                                                 cx = size.width * 0.5f,
                                                 cy = size.height * 0.52f,
@@ -355,169 +366,211 @@ fun SpaceshipHangarScreen(
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            color = DeepNavy.copy(alpha = 0.90f),
-                            border = BorderStroke(1.dp, ElectricBlue.copy(alpha = 0.45f))
+                        // Clean Engineering Spec Sheet (no nested glowing boxes)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DeepNavy.copy(alpha = 0.92f))
+                                .border(1.dp, NeonBorder, RoundedCornerShape(10.dp))
+                                .padding(16.dp)
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column {
                                     Text(
                                         text = previewShip.name,
                                         style = MaterialTheme.typography.headlineMedium,
                                         color = TextPrimary
                                     )
                                     Text(
-                                        text = "${previewShip.maxLives} LIVES",
-                                        style = MaterialTheme.typography.labelLarge,
+                                        text = previewShip.role.uppercase(),
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         color = NeonCyan
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(4.dp))
                                 Text(
-                                    text = previewShip.description,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = TextSecondary
+                                    text = "${previewShip.maxLives} HULL LIVES",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StarGold
                                 )
+                            }
 
-                                Spacer(modifier = Modifier.height(12.dp))
-                                StatBar(label = stringResource(R.string.hangar_speed), fraction = previewShip.speedRating, color = NeonCyan)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                StatBar(label = stringResource(R.string.hangar_health), fraction = previewShip.healthRating, color = CrystalBlue)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                StatBar(label = stringResource(R.string.hangar_fire_rate), fraction = previewShip.fireRateRating, color = MagnetMagenta)
-                                Spacer(modifier = Modifier.height(8.dp))
-                                StatBar(label = stringResource(R.string.hangar_damage), fraction = previewShip.damageRating, color = ExplosionOrange)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Text(
+                                text = previewShip.description,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = TextSecondary
+                            )
 
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Surface(
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = CosmicIndigo.copy(alpha = 0.65f),
-                                    border = BorderStroke(1.dp, CosmicPurple.copy(alpha = 0.55f))
-                                ) {
-                                    Column(modifier = Modifier.fillMaxWidth().padding(12.dp)) {
-                                        Text(
-                                            text = "${stringResource(R.string.hangar_special)}: ${previewShip.specialTitle.uppercase()}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = StarGold
-                                        )
-                                        Spacer(modifier = Modifier.height(3.dp))
-                                        Text(
-                                            text = previewShip.specialDescription,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = TextPrimary
-                                        )
-                                    }
+                            Spacer(modifier = Modifier.height(12.dp))
+                            HorizontalDivider(color = NeonBorder.copy(alpha = 0.7f))
+                            Spacer(modifier = Modifier.height(12.dp))
+
+                            // 2-Column Stat Grid
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    StatBar(label = stringResource(R.string.hangar_speed), fraction = previewShip.speedRating, color = NeonCyan)
+                                    StatBar(label = stringResource(R.string.hangar_fire_rate), fraction = previewShip.fireRateRating, color = MagnetMagenta)
+                                }
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    StatBar(label = stringResource(R.string.hangar_health), fraction = previewShip.healthRating, color = CrystalBlue)
+                                    StatBar(label = stringResource(R.string.hangar_damage), fraction = previewShip.damageRating, color = ExplosionOrange)
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(14.dp))
+
+                            // Left-accented Passive Ability Callout
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(CosmicIndigo.copy(alpha = 0.65f))
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(34.dp)
+                                        .background(StarGold)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Column {
+                                    Text(
+                                        text = "${stringResource(R.string.hangar_special)}: ${previewShip.specialTitle.uppercase()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = StarGold
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = previewShip.specialDescription,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = TextPrimary
+                                    )
                                 }
                             }
                         }
                     }
 
                     HangarTab.SKINS -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            ShipSkin.entries.forEach { skin ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DeepNavy.copy(alpha = 0.90f))
+                                .border(1.dp, NeonBorder, RoundedCornerShape(10.dp))
+                        ) {
+                            ShipSkin.entries.forEachIndexed { idx, skin ->
                                 val unlocked = skin in records.unlockedSkins
                                 val equipped = skin == records.selectedSkin
                                 val selected = skin == previewSkin
-                                Surface(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("skin_card_${skin.name}")
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .clickable { previewSkin = skin },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (selected) CosmicIndigo.copy(alpha = 0.90f) else DeepNavy.copy(alpha = 0.85f),
-                                    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) NeonCyan else Color(skin.accentHex).copy(alpha = 0.45f))
+                                        .background(if (selected) CosmicIndigo else Color.Transparent)
+                                        .clickable { previewSkin = skin }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(Brush.linearGradient(listOf(Color(skin.primaryHex), Color(skin.accentHex))))
-                                                .border(1.5.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(Brush.linearGradient(listOf(Color(skin.primaryHex), Color(skin.accentHex))))
+                                            .border(1.5.dp, if (selected) StarGoldBright else Color.White.copy(alpha = 0.4f), CircleShape)
+                                    )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = skin.displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                        Text(
+                                            text = when {
+                                                equipped -> "EQUIPPED"
+                                                unlocked -> "OWNED"
+                                                else -> "${skin.priceCoins} COINS"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (equipped) NeonCyan else if (unlocked) TextSecondary else StarGold
                                         )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = skin.displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                            Text(
-                                                text = when {
-                                                    equipped -> "EQUIPPED"
-                                                    unlocked -> "OWNED"
-                                                    else -> "${skin.priceCoins} COINS"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (equipped) NeonCyan else if (unlocked) TextSecondary else StarGold
-                                            )
-                                        }
-                                        Icon(imageVector = Icons.Default.Palette, contentDescription = null, tint = Color(skin.accentHex))
                                     }
+                                    Icon(
+                                        imageVector = Icons.Default.Palette,
+                                        contentDescription = null,
+                                        tint = if (selected) Color(skin.accentHex) else TextSecondary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                                if (idx < ShipSkin.entries.lastIndex) {
+                                    HorizontalDivider(color = NeonBorder.copy(alpha = 0.5f))
                                 }
                             }
                         }
                     }
 
                     HangarTab.TRAILS -> {
-                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            EngineTrail.entries.forEach { trail ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DeepNavy.copy(alpha = 0.90f))
+                                .border(1.dp, NeonBorder, RoundedCornerShape(10.dp))
+                        ) {
+                            EngineTrail.entries.forEachIndexed { idx, trail ->
                                 val unlocked = trail in records.unlockedTrails
                                 val equipped = trail == records.selectedTrail
                                 val selected = trail == previewTrail
                                 val trailColor = when (trail) {
                                     EngineTrail.PLASMA_CYAN -> NeonCyan
-                                    EngineTrail.VIOLET_NEBULA -> MagnetMagenta
+                                    EngineTrail.VIOLET_NEBULA -> CrystalBlue
                                     EngineTrail.SOLAR_FLARE -> StarGold
-                                    EngineTrail.EMERALD_ION -> Color(0xFF10B981)
-                                    EngineTrail.HYPER_PRISM -> CrystalBlue
+                                    EngineTrail.EMERALD_ION -> Color(0xFF2B9E78)
+                                    EngineTrail.HYPER_PRISM -> StarGoldBright
                                 }
-                                Surface(
+                                Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("trail_card_${trail.name}")
-                                        .clip(RoundedCornerShape(16.dp))
-                                        .clickable { previewTrail = trail },
-                                    shape = RoundedCornerShape(16.dp),
-                                    color = if (selected) CosmicIndigo.copy(alpha = 0.90f) else DeepNavy.copy(alpha = 0.85f),
-                                    border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) NeonCyan else trailColor.copy(alpha = 0.45f))
+                                        .background(if (selected) CosmicIndigo else Color.Transparent)
+                                        .clickable { previewTrail = trail }
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(14.dp),
-                                        verticalAlignment = Alignment.CenterVertically
+                                    Box(
+                                        modifier = Modifier
+                                            .size(30.dp)
+                                            .clip(CircleShape)
+                                            .background(trailColor.copy(alpha = 0.20f))
+                                            .border(1.5.dp, trailColor, CircleShape),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(34.dp)
-                                                .clip(CircleShape)
-                                                .background(trailColor.copy(alpha = 0.25f))
-                                                .border(2.dp, trailColor, CircleShape),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(imageVector = Icons.Default.Whatshot, contentDescription = null, tint = trailColor, modifier = Modifier.size(18.dp))
-                                        }
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(text = trail.displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                            Text(
-                                                text = when {
-                                                    equipped -> "EQUIPPED"
-                                                    unlocked -> "OWNED"
-                                                    else -> "${trail.priceCoins} COINS"
-                                                },
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = if (equipped) NeonCyan else if (unlocked) TextSecondary else StarGold
-                                            )
-                                        }
+                                        Icon(imageVector = Icons.Default.Whatshot, contentDescription = null, tint = trailColor, modifier = Modifier.size(16.dp))
                                     }
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(text = trail.displayName, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                        Text(
+                                            text = when {
+                                                equipped -> "EQUIPPED"
+                                                unlocked -> "OWNED"
+                                                else -> "${trail.priceCoins} COINS"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (equipped) NeonCyan else if (unlocked) TextSecondary else StarGold
+                                        )
+                                    }
+                                }
+                                if (idx < EngineTrail.entries.lastIndex) {
+                                    HorizontalDivider(color = NeonBorder.copy(alpha = 0.5f))
                                 }
                             }
                         }
@@ -527,7 +580,7 @@ fun SpaceshipHangarScreen(
                 Spacer(modifier = Modifier.height(12.dp))
             }
 
-            // Context-aware Bottom Action Button
+            // Bottom Action Bar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -648,26 +701,21 @@ private fun HangarTabChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    Box(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .testTag(testTag)
-            .clip(RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick),
-        shape = RoundedCornerShape(12.dp),
-        color = if (selected) CosmicIndigo else DeepNavy.copy(alpha = 0.78f),
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, if (selected) NeonCyan else ElectricBlue.copy(alpha = 0.35f))
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (selected) NebulaSurface else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier.padding(vertical = 10.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                color = if (selected) NeonCyan else TextSecondary
-            )
-        }
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+            color = if (selected) NeonCyan else TextSecondary
+        )
     }
 }
 
@@ -700,18 +748,16 @@ private fun StatBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(3.dp))
+                .height(5.dp)
+                .clip(RoundedCornerShape(2.5.dp))
                 .background(NebulaSurface)
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth(fraction.coerceIn(0f, 1f))
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(
-                        Brush.horizontalGradient(listOf(color.copy(alpha = 0.7f), color))
-                    )
+                    .height(5.dp)
+                    .clip(RoundedCornerShape(2.5.dp))
+                    .background(color)
             )
         }
     }

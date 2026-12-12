@@ -45,6 +45,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -60,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -96,12 +96,10 @@ import com.example.ui.components.NeonArcadeButton
 import com.example.ui.components.PowerUpTimerPill
 import com.example.ui.components.WeaponTimerPill
 import com.example.ui.theme.CosmicIndigo
-import com.example.ui.theme.CosmicPurple
 import com.example.ui.theme.DeepNavy
-import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ExplosionOrange
 import com.example.ui.theme.MagnetMagenta
-import com.example.ui.theme.NebulaSurface
+import com.example.ui.theme.NeonBorder
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.SpaceVoidBlack
 import com.example.ui.theme.StarGold
@@ -143,6 +141,7 @@ fun GameplayScreen(
     }
 
     val displayedBest = maxOf(bestScore, world.score)
+    val hudShadow = Shadow(color = SpaceVoidBlack.copy(alpha = 0.92f), offset = Offset(0f, 2f), blurRadius = 8f)
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Full-bleed interactive gameplay canvas
@@ -164,7 +163,7 @@ fun GameplayScreen(
                 }
         ) {
             val shakeOffset = if (screenShakeEnabled && world.screenShakeSec > 0f && world.phase == GamePhase.PLAYING) {
-                val mag = world.screenShakeIntensity.coerceIn(0.15f, 1.2f) * 20f *
+                val mag = world.screenShakeIntensity.coerceIn(0.15f, 1.2f) * 18f *
                     (world.screenShakeSec / 0.28f).coerceIn(0.35f, 1.0f)
                 Offset(
                     x = sin(world.totalTimeSec * 96f) * mag,
@@ -224,22 +223,22 @@ fun GameplayScreen(
             drawContext.canvas.restore()
         }
 
-        // Screen flash overlay for boss defeats & heavy impacts
+        // Restrained impact flash overlay
         if (world.screenFlashAlpha > 0.01f) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.White.copy(alpha = world.screenFlashAlpha.coerceIn(0f, 0.55f)))
+                    .background(Color.White.copy(alpha = world.screenFlashAlpha.coerceIn(0f, 0.24f)))
             )
         }
 
-        // Top HUD + Boss Health Bar + Combo Meter
+        // Minimal, Unobtrusive Floating HUD
         if (world.phase == GamePhase.PLAYING || world.phase == GamePhase.PAUSED) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing)
-                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Row(
@@ -247,29 +246,27 @@ fun GameplayScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top
                 ) {
-                    // Upper Left: Current Score, Survival Time, Coins
+                    // Upper Left: Clean floating score & sector telemetry
                     val levelHeader = if (world.gameMode == GameMode.CAMPAIGN && world.activeCampaignLevel != null) {
                         "LV.${world.activeCampaignLevel.levelNumber} • ${world.activeCampaignLevel.name.uppercase()}"
                     } else {
-                        "${stringResource(R.string.hud_score_label)} • SEC ${world.campaignLevel}"
+                        "SECTOR ${world.campaignLevel}"
                     }
-                    Column(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(DeepNavy.copy(alpha = 0.65f))
-                            .border(1.dp, NeonCyan.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
+                    Column {
                         Text(
                             text = levelHeader,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                shadow = hudShadow
+                            ),
                             color = NeonCyan
                         )
                         Text(
                             text = world.score.toString(),
                             style = MaterialTheme.typography.titleLarge.copy(
-                                fontSize = 20.sp,
-                                shadow = Shadow(NeonCyan.copy(alpha = 0.45f), blurRadius = 10f)
+                                fontSize = 24.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                shadow = hudShadow
                             ),
                             color = TextPrimary,
                             modifier = Modifier.testTag("hud_score_text")
@@ -279,22 +276,25 @@ fun GameplayScreen(
                             val secLeft = (campaignSpec.targetSurvivalSec - world.survivalTimeSec).coerceAtLeast(0f).toInt()
                             "${secLeft}s LEFT • ${world.score}/${campaignSpec.targetScore} • +${world.coinsEarnedThisRun}C"
                         } else {
-                            "${formatSurvivalTime(world.survivalTimeSec)}  •  +${world.coinsEarnedThisRun}C"
+                            "${formatSurvivalTime(world.survivalTimeSec)} • +${world.coinsEarnedThisRun}C"
                         }
                         Text(
                             text = subline,
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                shadow = hudShadow
+                            ),
                             color = StarGold
                         )
                     }
 
-                    // Upper Center: Dynamic Spaceship Life Icons
+                    // Upper Center: Crisp Floating Life Pips
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(DeepNavy.copy(alpha = 0.65f))
-                            .border(1.dp, ElectricBlue.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                            .padding(top = 6.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(SpaceVoidBlack.copy(alpha = 0.44f))
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -303,27 +303,26 @@ fun GameplayScreen(
                         }
                     }
 
-                    // Upper Right: Best Score + Pause Button
+                    // Upper Right: Best Score + Clean Pause Control
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(DeepNavy.copy(alpha = 0.65f))
-                                .border(1.dp, StarGold.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
+                        Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 text = stringResource(R.string.hud_best_label),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 10.sp,
+                                    shadow = hudShadow
+                                ),
                                 color = StarGold
                             )
                             Text(
                                 text = displayedBest.toString(),
-                                style = MaterialTheme.typography.titleLarge.copy(fontSize = 17.sp),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontSize = 17.sp,
+                                    shadow = hudShadow
+                                ),
                                 color = TextPrimary
                             )
                         }
@@ -333,20 +332,20 @@ fun GameplayScreen(
                             modifier = Modifier
                                 .size(48.dp)
                                 .testTag("pause_button")
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(NebulaSurface.copy(alpha = 0.80f))
-                                .border(1.dp, NeonCyan.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(DeepNavy.copy(alpha = 0.72f))
+                                .border(1.dp, NeonBorder, RoundedCornerShape(10.dp))
                         ) {
                             Icon(
                                 imageVector = Icons.Default.Pause,
                                 contentDescription = stringResource(R.string.hud_pause_desc),
-                                tint = NeonCyan
+                                tint = TextPrimary
                             )
                         }
                     }
                 }
 
-                // Active Boss Health Bar Overlay
+                // Slim Boss Health Bar Overlay
                 world.activeBoss?.let { boss ->
                     Spacer(modifier = Modifier.height(8.dp))
                     BossHealthBarOverlay(
@@ -356,7 +355,7 @@ fun GameplayScreen(
                     )
                 }
 
-                // Live Combo Multiplier & Tier Announcement
+                // Live Combo Multiplier
                 if (world.comboCount > 0 || world.comboAnnouncementText != null) {
                     Spacer(modifier = Modifier.height(6.dp))
                     ComboMultiplierBadge(
@@ -373,26 +372,26 @@ fun GameplayScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     val isWarning = announce.startsWith("WARNING") || announce.startsWith("FINAL BOSS")
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = DeepNavy.copy(alpha = 0.88f),
-                        border = BorderStroke(1.5.dp, if (isWarning) WarningRed else StarGold)
+                        shape = RoundedCornerShape(8.dp),
+                        color = SpaceVoidBlack.copy(alpha = 0.84f),
+                        border = BorderStroke(1.dp, if (isWarning) WarningRed else StarGold)
                     ) {
                         Text(
                             text = announce,
                             style = MaterialTheme.typography.labelLarge,
-                            color = if (isWarning) WarningRed else StarGold,
+                            color = if (isWarning) WarningRed else StarGoldBright,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                         )
                     }
                 }
 
-                // Active Power-Up & Temporary Weapon Duration Pills
+                // Active Power-Up & Temporary Weapon Duration Chips
                 val active = world.activePowerUps
                 if (active.isShieldActive || active.isMagnetActive ||
                     active.isDoubleScoreActive || active.isTemporaryWeaponActive
                 ) {
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -427,57 +426,48 @@ fun GameplayScreen(
                 }
             }
 
-            // Bottom Weapon Badge (left) & Dedicated SHOOT button (right)
+            // Bottom Weapon Tag (left) & Tactical SHOOT Trigger (right)
             if (world.phase == GamePhase.PLAYING) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .padding(start = 16.dp, end = 18.dp, bottom = 26.dp)
+                        .padding(start = 16.dp, end = 18.dp, bottom = 24.dp)
                 ) {
-                    Surface(
+                    Text(
+                        text = "${world.activeWeaponType.displayName} LV.${world.activeWeaponLevel}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            shadow = hudShadow
+                        ),
+                        color = TextSecondary,
                         modifier = Modifier
                             .align(Alignment.BottomStart)
-                            .testTag("hud_weapon_badge"),
-                        shape = RoundedCornerShape(12.dp),
-                        color = DeepNavy.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.45f))
-                    ) {
-                        Text(
-                            text = "${world.activeWeaponType.displayName} LV.${world.activeWeaponLevel}",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = NeonCyan,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                        )
-                    }
+                            .testTag("hud_weapon_badge")
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(SpaceVoidBlack.copy(alpha = 0.45f))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
 
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
-                            .size(76.dp)
+                            .size(72.dp)
                             .testTag("shoot_button")
-                            .shadow(
-                                elevation = if (isShootPressed) 18.dp else 10.dp,
-                                shape = CircleShape,
-                                ambientColor = NeonCyan,
-                                spotColor = ElectricBlue
-                            )
                             .clip(CircleShape)
                             .background(
-                                Brush.radialGradient(
+                                Brush.verticalGradient(
                                     colors = if (isShootPressed || autoShootEnabled) {
-                                        listOf(NeonCyan.copy(alpha = 0.55f), ElectricBlue.copy(alpha = 0.78f))
+                                        listOf(StarGold.copy(alpha = 0.90f), ExplosionOrange.copy(alpha = 0.92f))
                                     } else {
-                                        listOf(ElectricBlue.copy(alpha = 0.42f), DeepNavy.copy(alpha = 0.88f))
+                                        listOf(CosmicIndigo.copy(alpha = 0.88f), DeepNavy.copy(alpha = 0.94f))
                                     }
                                 )
                             )
                             .border(
-                                width = 2.dp,
-                                brush = Brush.linearGradient(listOf(NeonCyan, ElectricBlue)),
+                                width = 1.5.dp,
+                                color = if (isShootPressed || autoShootEnabled) StarGoldBright else NeonCyan.copy(alpha = 0.65f),
                                 shape = CircleShape
                             )
                             .clickable(onClick = onShootTap)
@@ -501,8 +491,8 @@ fun GameplayScreen(
                             Icon(
                                 imageVector = Icons.Default.Bolt,
                                 contentDescription = stringResource(R.string.hud_shoot_button),
-                                tint = NeonCyan,
-                                modifier = Modifier.size(26.dp)
+                                tint = if (isShootPressed || autoShootEnabled) SpaceVoidBlack else NeonCyan,
+                                modifier = Modifier.size(24.dp)
                             )
                             Text(
                                 text = if (autoShootEnabled) "AUTO" else stringResource(R.string.hud_shoot_button),
@@ -510,7 +500,7 @@ fun GameplayScreen(
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = TextPrimary
+                                color = if (isShootPressed || autoShootEnabled) SpaceVoidBlack else TextPrimary
                             )
                         }
                     }
@@ -521,13 +511,13 @@ fun GameplayScreen(
         // Pause Menu Overlay
         AnimatedVisibility(
             visible = world.phase == GamePhase.PAUSED,
-            enter = fadeIn() + scaleIn(initialScale = 0.94f),
+            enter = fadeIn() + scaleIn(initialScale = 0.95f),
             exit = fadeOut()
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(SpaceVoidBlack.copy(alpha = 0.78f))
+                    .background(SpaceVoidBlack.copy(alpha = 0.80f))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
@@ -535,25 +525,23 @@ fun GameplayScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 380.dp),
-                    shape = RoundedCornerShape(22.dp),
-                    color = DeepNavy.copy(alpha = 0.95f),
-                    border = BorderStroke(
-                        1.5.dp,
-                        Brush.linearGradient(listOf(NeonCyan, ElectricBlue, CosmicPurple))
-                    )
+                        .widthIn(max = 370.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    color = DeepNavy.copy(alpha = 0.97f),
+                    border = BorderStroke(1.dp, NeonBorder)
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.pause_title),
                             style = MaterialTheme.typography.headlineMedium,
-                            color = NeonCyan,
+                            color = TextPrimary,
                             textAlign = TextAlign.Center
                         )
+                        HorizontalDivider(color = NeonBorder.copy(alpha = 0.7f))
                         Spacer(modifier = Modifier.height(2.dp))
                         NeonArcadeButton(
                             text = stringResource(R.string.pause_resume),
@@ -591,19 +579,19 @@ fun GameplayScreen(
             }
         }
 
-        // Campaign Victory Overlay (with special Final Boss celebration on Level 10)
+        // Campaign Victory Overlay
         AnimatedVisibility(
             visible = world.phase == GamePhase.VICTORY,
-            enter = fadeIn() + scaleIn(initialScale = 0.92f),
+            enter = fadeIn() + scaleIn(initialScale = 0.94f),
             exit = fadeOut()
         ) {
             val isFinalVictory = world.activeCampaignLevel?.levelNumber == 10
             val pulseTransition = rememberInfiniteTransition(label = "victoryPulse")
             val starPulse by pulseTransition.animateFloat(
-                initialValue = 0.95f,
-                targetValue = 1.08f,
+                initialValue = 0.96f,
+                targetValue = 1.06f,
                 animationSpec = infiniteRepeatable(
-                    animation = tween(durationMillis = 900, easing = FastOutSlowInEasing),
+                    animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
                     repeatMode = RepeatMode.Reverse
                 ),
                 label = "victoryStarScale"
@@ -612,7 +600,7 @@ fun GameplayScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(SpaceVoidBlack.copy(alpha = 0.74f))
+                    .background(SpaceVoidBlack.copy(alpha = 0.78f))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
@@ -620,20 +608,14 @@ fun GameplayScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 410.dp)
+                        .widthIn(max = 400.dp)
                         .testTag("campaign_victory_overlay"),
-                    shape = RoundedCornerShape(24.dp),
-                    color = DeepNavy.copy(alpha = 0.94f),
-                    border = BorderStroke(
-                        2.dp,
-                        Brush.linearGradient(
-                            if (isFinalVictory) listOf(StarGoldBright, MagnetMagenta, NeonCyan)
-                            else listOf(NeonCyan, StarGold, ElectricBlue)
-                        )
-                    )
+                    shape = RoundedCornerShape(16.dp),
+                    color = DeepNavy.copy(alpha = 0.97f),
+                    border = BorderStroke(1.dp, if (isFinalVictory) StarGold else NeonBorder)
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -643,8 +625,7 @@ fun GameplayScreen(
                                 stringResource(R.string.victory_title)
                             },
                             style = MaterialTheme.typography.displayMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                shadow = Shadow(StarGold.copy(alpha = 0.65f), blurRadius = 18f)
+                                fontWeight = FontWeight.ExtraBold
                             ),
                             color = if (isFinalVictory) StarGoldBright else NeonCyan,
                             textAlign = TextAlign.Center
@@ -658,14 +639,13 @@ fun GameplayScreen(
                                 val lv = world.activeCampaignLevel
                                 "LEVEL ${lv?.levelNumber ?: world.campaignLevel}: ${lv?.name?.uppercase() ?: ""}"
                             },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = if (isFinalVictory) MagnetMagenta else StarGold,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StarGold,
                             textAlign = TextAlign.Center
                         )
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // 3-Star Rating Display
                         Row(
                             modifier = Modifier.scale(if (isFinalVictory) starPulse else 1f),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -676,21 +656,18 @@ fun GameplayScreen(
                                 Icon(
                                     imageVector = if (earned) Icons.Default.Star else Icons.Default.StarBorder,
                                     contentDescription = null,
-                                    tint = if (earned) StarGoldBright else TextSecondary.copy(alpha = 0.4f),
-                                    modifier = Modifier.size(44.dp)
+                                    tint = if (earned) StarGold else TextSecondary.copy(alpha = 0.35f),
+                                    modifier = Modifier.size(40.dp)
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = NeonBorder.copy(alpha = 0.7f))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(CosmicIndigo.copy(alpha = 0.58f))
-                                .border(1.dp, StarGold.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
-                                .padding(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             StatRow(
@@ -741,7 +718,7 @@ fun GameplayScreen(
                                 isPrimary = true
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         NeonArcadeButton(
                             text = stringResource(R.string.victory_galaxy_map),
                             onClick = onOpenCampaignMap,
@@ -749,7 +726,7 @@ fun GameplayScreen(
                             testTag = "victory_galaxy_map_button",
                             icon = Icons.Default.Explore
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         NeonArcadeButton(
                             text = stringResource(R.string.game_over_main_menu),
                             onClick = onMainMenu,
@@ -771,7 +748,7 @@ fun GameplayScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(SpaceVoidBlack.copy(alpha = 0.68f))
+                    .background(SpaceVoidBlack.copy(alpha = 0.76f))
                     .windowInsetsPadding(WindowInsets.safeDrawing)
                     .padding(24.dp),
                 contentAlignment = Alignment.Center
@@ -779,53 +756,46 @@ fun GameplayScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .widthIn(max = 400.dp),
-                    shape = RoundedCornerShape(24.dp),
-                    color = DeepNavy.copy(alpha = 0.92f),
-                    border = BorderStroke(
-                        1.5.dp,
-                        Brush.linearGradient(listOf(ExplosionOrange, WarningRed, CosmicPurple))
-                    )
+                        .widthIn(max = 390.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    color = DeepNavy.copy(alpha = 0.96f),
+                    border = BorderStroke(1.dp, WarningRed.copy(alpha = 0.55f))
                 ) {
                     Column(
-                        modifier = Modifier.padding(24.dp),
+                        modifier = Modifier.padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             text = stringResource(R.string.game_over_title),
                             style = MaterialTheme.typography.displayMedium.copy(
-                                fontWeight = FontWeight.ExtraBold,
-                                shadow = Shadow(WarningRed.copy(alpha = 0.6f), blurRadius = 16f)
+                                fontWeight = FontWeight.ExtraBold
                             ),
                             color = WarningRed,
                             textAlign = TextAlign.Center
                         )
 
                         if (world.isNewHighScore) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             Surface(
-                                shape = RoundedCornerShape(20.dp),
-                                color = StarGold.copy(alpha = 0.18f),
-                                border = BorderStroke(1.dp, StarGold)
+                                shape = RoundedCornerShape(6.dp),
+                                color = StarGold.copy(alpha = 0.14f),
+                                border = BorderStroke(1.dp, StarGold.copy(alpha = 0.65f))
                             ) {
                                 Text(
                                     text = stringResource(R.string.game_over_new_high_score),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = StarGold,
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = StarGoldBright,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
+                        HorizontalDivider(color = NeonBorder.copy(alpha = 0.7f))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(CosmicIndigo.copy(alpha = 0.55f))
-                                .border(1.dp, ElectricBlue.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
-                                .padding(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             StatRow(
@@ -876,7 +846,7 @@ fun GameplayScreen(
                             isPrimary = true
                         )
                         if (world.gameMode == GameMode.CAMPAIGN) {
-                            Spacer(modifier = Modifier.height(10.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
                             NeonArcadeButton(
                                 text = stringResource(R.string.victory_galaxy_map),
                                 onClick = onOpenCampaignMap,
@@ -885,7 +855,7 @@ fun GameplayScreen(
                                 icon = Icons.Default.Explore
                             )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         NeonArcadeButton(
                             text = stringResource(R.string.game_over_main_menu),
                             onClick = onMainMenu,

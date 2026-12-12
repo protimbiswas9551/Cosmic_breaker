@@ -43,11 +43,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,16 +61,18 @@ import com.example.game.BossEntity
 import com.example.game.PowerUpKind
 import com.example.game.WeaponType
 import com.example.ui.theme.CosmicIndigo
-import com.example.ui.theme.CosmicPurple
 import com.example.ui.theme.CrystalBlue
 import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ExplosionOrange
 import com.example.ui.theme.MagnetMagenta
 import com.example.ui.theme.NebulaSurface
+import com.example.ui.theme.NeonBorder
 import com.example.ui.theme.NeonCyan
 import com.example.ui.theme.ShieldCyan
+import com.example.ui.theme.SpaceVoidBlack
 import com.example.ui.theme.StarGold
+import com.example.ui.theme.StarGoldBright
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WarningRed
@@ -84,61 +86,67 @@ fun NeonArcadeButton(
     testTag: String = "",
     icon: ImageVector? = null,
     isPrimary: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    subtitle: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed && enabled) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 500f),
+        targetValue = if (pressed && enabled) 0.975f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 560f),
         label = "buttonScale"
     )
 
-    val shape = RoundedCornerShape(16.dp)
-    val alphaFactor = if (enabled) 1f else 0.45f
-    val borderBrush = if (isPrimary) {
-        Brush.horizontalGradient(listOf(NeonCyan.copy(alpha = alphaFactor), ElectricBlue.copy(alpha = alphaFactor), CosmicPurple.copy(alpha = alphaFactor)))
-    } else {
-        Brush.horizontalGradient(listOf(ElectricBlue.copy(alpha = 0.85f * alphaFactor), NeonCyan.copy(alpha = 0.65f * alphaFactor)))
+    val shape = RoundedCornerShape(10.dp)
+    val alphaFactor = if (enabled) 1f else 0.48f
+
+    val backgroundBrush = when {
+        !enabled -> Brush.verticalGradient(
+            listOf(Color(0xFF101622), Color(0xFF0C111B))
+        )
+        isPrimary -> Brush.verticalGradient(
+            listOf(Color(0xFFF3AA40), Color(0xFFD67E1E))
+        )
+        else -> Brush.verticalGradient(
+            listOf(CosmicIndigo.copy(alpha = 0.96f), DeepNavy.copy(alpha = 0.98f))
+        )
     }
-    val fillBrush = if (isPrimary) {
-        Brush.horizontalGradient(
-            listOf(
-                ElectricBlue.copy(alpha = 0.42f * alphaFactor),
-                CosmicIndigo.copy(alpha = 0.92f * alphaFactor),
-                CosmicPurple.copy(alpha = 0.45f * alphaFactor)
-            )
-        )
-    } else {
-        Brush.horizontalGradient(
-            listOf(
-                NebulaSurface.copy(alpha = 0.88f * alphaFactor),
-                DeepNavy.copy(alpha = 0.92f * alphaFactor)
-            )
-        )
+
+    val borderColor = when {
+        !enabled -> NeonBorder.copy(alpha = 0.45f)
+        isPrimary -> StarGoldBright.copy(alpha = 0.75f)
+        else -> NeonBorder
+    }
+
+    val contentColor = when {
+        !enabled -> TextSecondary.copy(alpha = 0.65f)
+        isPrimary -> SpaceVoidBlack
+        else -> TextPrimary
+    }
+
+    val iconTint = when {
+        !enabled -> TextSecondary.copy(alpha = 0.55f)
+        isPrimary -> SpaceVoidBlack
+        else -> NeonCyan.copy(alpha = 0.92f)
     }
 
     Box(
         modifier = modifier
             .scale(scale)
             .then(if (testTag.isNotEmpty()) Modifier.testTag(testTag) else Modifier)
-            .shadow(
-                elevation = if (isPrimary && enabled) 14.dp else 4.dp,
-                shape = shape,
-                ambientColor = NeonCyan,
-                spotColor = ElectricBlue
-            )
             .clip(shape)
-            .background(fillBrush)
-            .border(BorderStroke(if (isPrimary) 2.dp else 1.5.dp, borderBrush), shape)
+            .background(backgroundBrush)
+            .border(BorderStroke(1.dp, borderColor), shape)
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = androidx.compose.material3.ripple(color = NeonCyan),
+                indication = androidx.compose.material3.ripple(
+                    color = if (isPrimary) Color.White else NeonCyan
+                ),
                 onClick = onClick
             )
             .minimumInteractiveComponentSize()
-            .padding(horizontal = 20.dp, vertical = 13.dp),
+            .padding(horizontal = 18.dp, vertical = if (subtitle != null) 13.dp else 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -149,19 +157,32 @@ fun NeonArcadeButton(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (isPrimary) NeonCyan.copy(alpha = alphaFactor) else TextPrimary.copy(alpha = alphaFactor),
-                    modifier = Modifier.size(20.dp)
+                    tint = iconTint,
+                    modifier = Modifier.size(if (isPrimary) 22.dp else 18.dp)
                 )
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(9.dp))
             }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = if (isPrimary) 16.sp else 14.sp,
-                    letterSpacing = 2.sp
-                ),
-                color = TextPrimary.copy(alpha = alphaFactor)
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontSize = if (isPrimary) 15.sp else 13.sp,
+                        letterSpacing = if (isPrimary) 1.4.sp else 0.9.sp,
+                        fontWeight = if (isPrimary) FontWeight.ExtraBold else FontWeight.SemiBold
+                    ),
+                    color = contentColor.copy(alpha = if (enabled) 1f else alphaFactor)
+                )
+                if (subtitle != null) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 10.sp,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = if (isPrimary) SpaceVoidBlack.copy(alpha = 0.78f) else TextSecondary
+                    )
+                }
+            }
         }
     }
 }
@@ -174,27 +195,27 @@ fun HudLifeShipIcon(
     val desc = stringResource(R.string.hud_life_desc)
     Canvas(
         modifier = modifier
-            .size(18.dp)
+            .size(16.dp)
             .semantics { contentDescription = desc }
     ) {
         val w = size.width
         val h = size.height
         val path = Path().apply {
             moveTo(w * 0.5f, h * 0.08f)
-            lineTo(w * 0.92f, h * 0.84f)
-            lineTo(w * 0.5f, h * 0.68f)
-            lineTo(w * 0.08f, h * 0.84f)
+            lineTo(w * 0.90f, h * 0.84f)
+            lineTo(w * 0.5f, h * 0.66f)
+            lineTo(w * 0.10f, h * 0.84f)
             close()
         }
         drawPath(
             path = path,
-            color = if (active) NeonCyan else Color(0xFF334155).copy(alpha = 0.45f)
+            color = if (active) NeonCyan else Color(0xFF3A4961).copy(alpha = 0.42f)
         )
         if (active) {
             drawCircle(
-                color = Color.White.copy(alpha = 0.85f),
-                radius = w * 0.10f,
-                center = Offset(w * 0.5f, h * 0.45f)
+                color = StarGoldBright.copy(alpha = 0.9f),
+                radius = w * 0.09f,
+                center = Offset(w * 0.5f, h * 0.44f)
             )
         }
     }
@@ -229,9 +250,9 @@ fun WeaponTimerPill(
 ) {
     val accent = when (weaponType) {
         WeaponType.BASIC_LASER -> NeonCyan
-        WeaponType.DOUBLE_LASER -> NeonCyan
+        WeaponType.DOUBLE_LASER -> CrystalBlue
         WeaponType.TRIPLE_LASER -> MagnetMagenta
-        WeaponType.SPREAD_SHOT -> CrystalBlue
+        WeaponType.SPREAD_SHOT -> ShieldCyan
         WeaponType.PLASMA_CANNON -> ElectricBlue
         WeaponType.MISSILE_LAUNCHER -> ExplosionOrange
     }
@@ -257,9 +278,9 @@ private fun TimerPillInternal(
 
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(10.dp),
-        color = DeepNavy.copy(alpha = 0.84f),
-        border = BorderStroke(1.dp, accent.copy(alpha = 0.75f))
+        shape = RoundedCornerShape(6.dp),
+        color = DeepNavy.copy(alpha = 0.78f),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.42f))
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
@@ -284,15 +305,15 @@ private fun TimerPillInternal(
             Spacer(modifier = Modifier.height(3.dp))
             Box(
                 modifier = Modifier
-                    .width(84.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp))
+                    .width(78.dp)
+                    .height(2.5.dp)
+                    .clip(RoundedCornerShape(1.5.dp))
                     .background(Color.White.copy(alpha = 0.12f))
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(fraction)
-                        .height(3.dp)
+                        .height(2.5.dp)
                         .background(accent)
                 )
             }
@@ -307,66 +328,67 @@ fun BossHealthBarOverlay(
     modifier: Modifier = Modifier
 ) {
     val barColor = if (boss.phase >= 2) WarningRed else ExplosionOrange
-    Surface(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("boss_health_bar"),
-        shape = RoundedCornerShape(14.dp),
-        color = DeepNavy.copy(alpha = 0.88f),
-        border = BorderStroke(1.5.dp, barColor.copy(alpha = 0.85f))
+            .testTag("boss_health_bar")
+            .clip(RoundedCornerShape(8.dp))
+            .background(SpaceVoidBlack.copy(alpha = 0.72f))
+            .border(1.dp, barColor.copy(alpha = 0.48f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 12.dp, vertical = 7.dp)
     ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Default.Warning,
-                        contentDescription = null,
-                        tint = barColor,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column {
-                        Text(
-                            text = boss.kind.displayName,
-                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "SECTOR $campaignLevel • PHASE ${if (boss.phase >= 2) "II (OVERDRIVE)" else "I"}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = if (boss.phase >= 2) WarningRed else TextSecondary
-                        )
-                    }
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    imageVector = Icons.Default.Warning,
+                    contentDescription = null,
+                    tint = barColor,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "${boss.hpPercent}%",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = barColor
+                    text = boss.kind.displayName,
+                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                    color = TextPrimary
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "SEC $campaignLevel • ${if (boss.phase >= 2) "OVERDRIVE" else "PHASE I"}",
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    color = if (boss.phase >= 2) WarningRed else TextSecondary
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "${boss.hpPercent}%",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = barColor
+            )
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(6.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color.White.copy(alpha = 0.12f))
+        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(9.dp)
-                    .clip(RoundedCornerShape(5.dp))
-                    .background(Color.White.copy(alpha = 0.12f))
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(boss.hpFraction)
-                        .height(9.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(barColor, StarGold)
-                            )
+                    .fillMaxWidth(boss.hpFraction)
+                    .height(6.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(barColor, StarGold)
                         )
-                )
-            }
+                    )
+            )
         }
     }
 }
@@ -385,27 +407,27 @@ fun RewardCelebrationBanner(
     ) {
         if (message != null) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = NebulaSurface.copy(alpha = 0.96f),
-                border = BorderStroke(1.5.dp, StarGold)
+                shape = RoundedCornerShape(10.dp),
+                color = CosmicIndigo.copy(alpha = 0.96f),
+                border = BorderStroke(1.dp, StarGold.copy(alpha = 0.75f))
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.MonetizationOn,
                         contentDescription = null,
                         tint = StarGold,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = message,
                         style = MaterialTheme.typography.labelLarge,
-                        color = StarGold,
+                        color = StarGoldBright,
                         modifier = Modifier.weight(1f)
                     )
                     IconButton(
@@ -431,25 +453,28 @@ fun CoinBalanceBadge(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = DeepNavy.copy(alpha = 0.85f),
-        border = BorderStroke(1.dp, StarGold.copy(alpha = 0.7f))
+        shape = RoundedCornerShape(8.dp),
+        color = DeepNavy.copy(alpha = 0.88f),
+        border = BorderStroke(1.dp, StarGold.copy(alpha = 0.42f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
                 imageVector = Icons.Default.MonetizationOn,
                 contentDescription = stringResource(R.string.hud_coins_label),
                 tint = StarGold,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = coins.toString(),
-                style = MaterialTheme.typography.labelLarge,
-                color = StarGold
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = StarGoldBright
             )
         }
     }
@@ -465,7 +490,7 @@ fun CosmicTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         IconButton(
@@ -473,14 +498,14 @@ fun CosmicTopBar(
             modifier = Modifier
                 .size(48.dp)
                 .testTag("back_button")
-                .clip(RoundedCornerShape(12.dp))
-                .background(NebulaSurface.copy(alpha = 0.75f))
-                .border(1.dp, ElectricBlue.copy(alpha = 0.55f), RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(10.dp))
+                .background(CosmicIndigo.copy(alpha = 0.86f))
+                .border(1.dp, NeonBorder, RoundedCornerShape(10.dp))
         ) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                 contentDescription = stringResource(R.string.back_button_desc),
-                tint = NeonCyan
+                tint = TextPrimary
             )
         }
         Spacer(modifier = Modifier.width(12.dp))
@@ -506,15 +531,15 @@ fun ComboMultiplierBadge(
 ) {
     val tierColor = when {
         comboMultiplier >= 10 -> WarningRed
-        comboMultiplier >= 5 -> MagnetMagenta
+        comboMultiplier >= 5 -> ExplosionOrange
         comboMultiplier >= 3 -> StarGold
         comboMultiplier >= 2 -> NeonCyan
-        else -> ElectricBlue
+        else -> TextSecondary
     }
-    val targetScale = if (comboMultiplier >= 2) 1.05f else 0.96f
+    val targetScale = if (comboMultiplier >= 2) 1.04f else 0.98f
     val animScale by animateFloatAsState(
         targetValue = targetScale,
-        animationSpec = spring(dampingRatio = 0.5f, stiffness = 450f),
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
         label = "comboScale"
     )
     val timerFraction = (comboTimerSec / com.example.game.ComboSystem.COMBO_WINDOW_SEC).coerceIn(0f, 1f)
@@ -524,71 +549,61 @@ fun ComboMultiplierBadge(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (announcementText != null) {
-            Surface(
-                shape = RoundedCornerShape(14.dp),
-                color = DeepNavy.copy(alpha = 0.92f),
-                border = BorderStroke(1.5.dp, tierColor),
-                modifier = Modifier.padding(bottom = 4.dp)
-            ) {
-                Text(
-                    text = announcementText,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    ),
-                    color = tierColor,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
-                )
-            }
+            Text(
+                text = announcementText,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    shadow = Shadow(SpaceVoidBlack, offset = Offset(0f, 2f), blurRadius = 8f)
+                ),
+                color = tierColor,
+                modifier = Modifier.padding(bottom = 2.dp)
+            )
         }
 
         if (comboCount > 0) {
-            Surface(
-                modifier = Modifier.testTag("hud_combo_badge"),
-                shape = RoundedCornerShape(12.dp),
-                color = DeepNavy.copy(alpha = 0.82f),
-                border = BorderStroke(1.2.dp, tierColor.copy(alpha = 0.85f))
+            Column(
+                modifier = Modifier
+                    .testTag("hud_combo_badge")
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(SpaceVoidBlack.copy(alpha = 0.52f))
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = "${comboMultiplier}X COMBO",
-                            style = MaterialTheme.typography.labelLarge.copy(
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            ),
-                            color = tierColor
-                        )
-                        Text(
-                            text = "$comboCount HITS",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = TextSecondary
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(3.dp))
+                    Text(
+                        text = "${comboMultiplier}X COMBO",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = tierColor
+                    )
+                    Text(
+                        text = "$comboCount HITS",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = TextSecondary
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .width(96.dp)
+                        .height(2.5.dp)
+                        .clip(RoundedCornerShape(1.5.dp))
+                        .background(Color.White.copy(alpha = 0.14f))
+                ) {
                     Box(
                         modifier = Modifier
-                            .width(104.dp)
-                            .height(3.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.14f))
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(timerFraction)
-                                .height(3.dp)
-                                .background(tierColor)
-                        )
-                    }
+                            .fillMaxWidth(timerFraction)
+                            .height(2.5.dp)
+                            .background(tierColor)
+                    )
                 }
             }
         }
     }
 }
-

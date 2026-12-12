@@ -2,7 +2,7 @@
     <string name="app_name">Cosmic Breaker</string>
     <string name="game_title">COSMIC BREAKER</string>
     <string name="game_tagline">BREAK THROUGH. SURVIVE BEYOND.</string>
-    <string name="menu_play_now">SURVIVAL MODE</string>
+    <string name="menu_play_now">PLAY</string>
     <string name="menu_campaign">CAMPAIGN</string>
     <string name="menu_spaceships">SPACESHIPS</string>
     <string name="menu_weapons">WEAPONS</string>

@@ -4,7 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,13 +22,13 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.Upgrade
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -36,6 +36,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ import com.example.game.WeaponType
 import com.example.game.WeaponUpgradeItem
 import com.example.ui.canvas.drawCosmicBackground
 import com.example.ui.canvas.drawLaserBolt
+import com.example.ui.canvas.drawSpaceship
 import com.example.ui.canvas.drawWeaponUpgradeItem
 import com.example.ui.components.CoinBalanceBadge
 import com.example.ui.components.CosmicTopBar
@@ -60,7 +62,10 @@ import com.example.ui.theme.DeepNavy
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.ExplosionOrange
 import com.example.ui.theme.MagnetMagenta
+import com.example.ui.theme.NeonBorder
 import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.ShieldCyan
+import com.example.ui.theme.SpaceVoidBlack
 import com.example.ui.theme.StarGold
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -75,6 +80,8 @@ fun WeaponArmoryScreen(
     onBack: () -> Unit
 ) {
     BackHandler(onBack = onBack)
+
+    val equippedLevel = records.weaponLevels[records.equippedWeapon] ?: 1
 
     Box(modifier = Modifier.fillMaxSize()) {
         Canvas(modifier = Modifier.fillMaxSize()) {
@@ -94,12 +101,74 @@ fun WeaponArmoryScreen(
                 trailingContent = { CoinBalanceBadge(coins = records.coins) }
             )
 
+            // Live Active Ordnance Calibration Strip
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .padding(horizontal = 18.dp, vertical = 4.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(SpaceVoidBlack.copy(alpha = 0.72f))
+                    .border(1.dp, NeonBorder, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .size(width = 76.dp, height = 46.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(DeepNavy)
+                ) {
+                    drawSpaceship(
+                        cx = size.width * 0.24f,
+                        cy = size.height * 0.56f,
+                        shipScalePx = size.minDimension * 0.28f,
+                        bankAngleDeg = 90f,
+                        timeSec = world.totalTimeSec,
+                        shipId = records.selectedShipId,
+                        skin = records.selectedSkin,
+                        trail = records.selectedTrail
+                    )
+                    val travel = ((world.totalTimeSec * 1.4f) % 1f)
+                    drawLaserBolt(
+                        LaserBolt(
+                            id = 99L,
+                            x = 0.45f + travel * 0.48f,
+                            y = 0.52f,
+                            vx = 1f,
+                            vy = 0f,
+                            damage = records.equippedWeapon.baseDamage,
+                            radiusW = 0.055f,
+                            weaponType = records.equippedWeapon,
+                            weaponLevel = equippedLevel,
+                            isHoming = records.equippedWeapon == WeaponType.MISSILE_LAUNCHER,
+                            shipId = records.selectedShipId
+                        )
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "ACTIVE ORDNANCE",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = TextSecondary
+                    )
+                    Text(
+                        text = "${records.equippedWeapon.displayName}  •  LV.$equippedLevel",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = NeonCyan
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+
             LazyColumn(
                 modifier = Modifier
                     .weight(1f)
                     .widthIn(max = 600.dp)
                     .padding(horizontal = 18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(WeaponType.entries, key = { it.name }) { weapon ->
                     val currentLevel = records.weaponLevels[weapon] ?: 0
@@ -110,10 +179,10 @@ fun WeaponArmoryScreen(
 
                     val accent = when (weapon) {
                         WeaponType.BASIC_LASER -> NeonCyan
-                        WeaponType.DOUBLE_LASER -> ElectricBlue
+                        WeaponType.DOUBLE_LASER -> CrystalBlue
                         WeaponType.TRIPLE_LASER -> MagnetMagenta
-                        WeaponType.SPREAD_SHOT -> CrystalBlue
-                        WeaponType.PLASMA_CANNON -> NeonCyan
+                        WeaponType.SPREAD_SHOT -> ShieldCyan
+                        WeaponType.PLASMA_CANNON -> ElectricBlue
                         WeaponType.MISSILE_LAUNCHER -> ExplosionOrange
                     }
 
@@ -121,11 +190,11 @@ fun WeaponArmoryScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("weapon_card_${weapon.name}"),
-                        shape = RoundedCornerShape(18.dp),
-                        color = if (isEquipped) CosmicIndigo.copy(alpha = 0.90f) else DeepNavy.copy(alpha = 0.88f),
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isEquipped) CosmicIndigo.copy(alpha = 0.96f) else DeepNavy.copy(alpha = 0.90f),
                         border = BorderStroke(
-                            width = if (isEquipped) 2.dp else 1.dp,
-                            color = if (isEquipped) NeonCyan else accent.copy(alpha = 0.45f)
+                            width = 1.dp,
+                            color = if (isEquipped) NeonCyan.copy(alpha = 0.75f) else NeonBorder
                         )
                     ) {
                         Column(modifier = Modifier.padding(14.dp)) {
@@ -133,12 +202,13 @@ fun WeaponArmoryScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Weapon Canvas preview
+                                // Ordnance Schematic Bay
                                 Box(
                                     modifier = Modifier
-                                        .size(64.dp)
-                                        .clip(RoundedCornerShape(14.dp))
-                                        .background(DeepNavy.copy(alpha = 0.85f)),
+                                        .size(58.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(SpaceVoidBlack.copy(alpha = 0.72f))
+                                        .border(1.dp, NeonBorder.copy(alpha = 0.75f), RoundedCornerShape(8.dp)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Canvas(modifier = Modifier.fillMaxSize()) {
@@ -146,18 +216,18 @@ fun WeaponArmoryScreen(
                                             WeaponUpgradeItem(
                                                 id = weapon.ordinal.toLong(),
                                                 x = 0.5f,
-                                                y = 0.54f,
+                                                y = 0.56f,
                                                 vy = 0f,
-                                                radiusW = 0.34f,
+                                                radiusW = 0.32f,
                                                 weaponType = weapon,
-                                                pulsePhase = world.totalTimeSec * 3.5f
+                                                pulsePhase = world.totalTimeSec * 3.0f
                                             )
                                         )
                                         drawLaserBolt(
                                             LaserBolt(
                                                 id = 1L,
                                                 x = 0.5f,
-                                                y = 0.25f,
+                                                y = 0.24f,
                                                 vx = 0f,
                                                 vy = -1.0f,
                                                 damage = weapon.baseDamage,
@@ -184,21 +254,21 @@ fun WeaponArmoryScreen(
                                             style = MaterialTheme.typography.titleMedium,
                                             color = if (isEquipped) NeonCyan else TextPrimary
                                         )
-                                        // Level Pips (Lv.1 - Lv.3)
+                                        // Crisp Segment Level Pips
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             repeat(3) { idx ->
                                                 val filled = idx < currentLevel
                                                 Box(
                                                     modifier = Modifier
-                                                        .size(9.dp)
-                                                        .clip(CircleShape)
-                                                        .background(if (filled) StarGold else Color.White.copy(alpha = 0.16f))
+                                                        .size(width = 12.dp, height = 5.dp)
+                                                        .clip(RoundedCornerShape(1.5.dp))
+                                                        .background(if (filled) StarGold else Color.White.copy(alpha = 0.14f))
                                                 )
                                             }
-                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Spacer(modifier = Modifier.width(5.dp))
                                             Text(
                                                 text = if (isUnlocked) "LV.$currentLevel" else "LOCKED",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
@@ -219,7 +289,7 @@ fun WeaponArmoryScreen(
                                     val dmgPct = (weapon.baseDamage * weapon.damageMultiplierForLevel(shownLevel) * 100).roundToInt()
                                     val speedPct = ((1f / (weapon.cooldownFactor * weapon.fireRateMultiplierForLevel(shownLevel))) * 100).roundToInt()
                                     Text(
-                                        text = "POWER $dmgPct%  •  RATE $speedPct%",
+                                        text = "DMG $dmgPct%   •   FIRE RATE $speedPct%",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.Bold
@@ -230,12 +300,13 @@ fun WeaponArmoryScreen(
                             }
 
                             Spacer(modifier = Modifier.height(10.dp))
+                            HorizontalDivider(color = NeonBorder.copy(alpha = 0.5f))
+                            Spacer(modifier = Modifier.height(10.dp))
 
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                // Equip / Equipped Button
                                 if (isUnlocked) {
                                     NeonArcadeButton(
                                         text = if (isEquipped) stringResource(R.string.hangar_equipped) else stringResource(R.string.hangar_select),
@@ -248,7 +319,6 @@ fun WeaponArmoryScreen(
                                     )
                                 }
 
-                                // Unlock or Upgrade Button
                                 when {
                                     !isUnlocked -> {
                                         NeonArcadeButton(

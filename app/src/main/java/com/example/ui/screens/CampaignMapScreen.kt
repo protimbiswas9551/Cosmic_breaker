@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,6 +30,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -67,9 +68,10 @@ import com.example.ui.components.CosmicTopBar
 import com.example.ui.components.NeonArcadeButton
 import com.example.ui.theme.CosmicIndigo
 import com.example.ui.theme.DeepNavy
-import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.NebulaSurface
+import com.example.ui.theme.NeonBorder
 import com.example.ui.theme.NeonCyan
+import com.example.ui.theme.SpaceVoidBlack
 import com.example.ui.theme.StarGold
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
@@ -107,127 +109,100 @@ fun CampaignMapScreen(
                 trailingContent = { CoinBalanceBadge(coins = records.coins) }
             )
 
-            // Campaign Summary Progress Banner
-            Surface(
+            // Compact Navigation Telemetry Strip
+            Column(
                 modifier = Modifier
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = CosmicIndigo.copy(alpha = 0.86f),
-                border = BorderStroke(1.dp, NeonCyan.copy(alpha = 0.55f))
+                    .padding(horizontal = 18.dp, vertical = 4.dp)
             ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = "CAMPAIGN PROGRESS",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = NeonCyan
-                            )
-                            Text(
-                                text = "${records.completedCampaignLevelsCount} / 10 LEVELS CLEARED",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = TextPrimary
-                            )
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(DeepNavy.copy(alpha = 0.8f))
-                                .border(1.dp, StarGold.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Star,
-                                contentDescription = null,
-                                tint = StarGold,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "${records.totalCampaignStars} / 30",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = StarGold
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(RoundedCornerShape(3.dp))
-                            .background(DeepNavy)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth((records.completedCampaignLevelsCount / 10f).coerceIn(0f, 1f))
-                                .height(6.dp)
-                                .clip(RoundedCornerShape(3.dp))
-                                .background(Brush.horizontalGradient(listOf(NeonCyan, StarGold)))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${records.completedCampaignLevelsCount} / 10 SECTORS CLEARED",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TextPrimary
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = Icons.Default.Star,
+                            contentDescription = null,
+                            tint = StarGold,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "${records.totalCampaignStars} / 30",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = StarGold
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "LOADOUT: ${world.selectedShip.name} • ${world.equippedWeapon.displayName} LV.${records.weaponLevels[world.equippedWeapon] ?: 1}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                        color = TextSecondary
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(NebulaSurface)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth((records.completedCampaignLevelsCount / 10f).coerceIn(0f, 1f))
+                            .height(4.dp)
+                            .background(Brush.horizontalGradient(listOf(NeonCyan, StarGold)))
                     )
                 }
             }
 
-            // Scrollable Galaxy Map
+            // Scrollable Tactical Star Chart
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .widthIn(max = 600.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 CampaignStage.entries.forEach { stage ->
                     val stageLevels = CampaignCatalog.levels.filter { it.stage == stage }
                     val stageAccent = Color(stage.accentHex)
                     val stageGlow = Color(stage.nebulaPrimaryHex)
 
-                    // Stage Region Header
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        color = Color(stage.bgMidHex).copy(alpha = 0.78f),
-                        border = BorderStroke(1.dp, stageAccent.copy(alpha = 0.55f))
+                    // Minimalist Sector Coordinate Divider
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp, bottom = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stage.title,
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                color = stageAccent
-                            )
-                            val stageStars = stageLevels.sumOf { records.campaignStars[it.levelNumber] ?: 0 }
-                            val stageMaxStars = stageLevels.size * 3
-                            Text(
-                                text = "$stageStars / $stageMaxStars ★",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StarGold
-                            )
-                        }
+                        Text(
+                            text = stage.title,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = stageAccent
+                        )
+                        HorizontalDivider(
+                            modifier = Modifier.weight(1f),
+                            thickness = 1.dp,
+                            color = stageAccent.copy(alpha = 0.28f)
+                        )
+                        val stageStars = stageLevels.sumOf { records.campaignStars[it.levelNumber] ?: 0 }
+                        val stageMaxStars = stageLevels.size * 3
+                        Text(
+                            text = "$stageStars/$stageMaxStars ★",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = StarGold
+                        )
                     }
 
-                    // Planet Nodes in Stage
+                    // Sector Orbital Nodes
                     stageLevels.forEachIndexed { idx, level ->
                         val unlocked = level.levelNumber <= records.highestUnlockedCampaignLevel
                         val stars = records.campaignStars[level.levelNumber] ?: 0
@@ -249,7 +224,7 @@ fun CampaignMapScreen(
                 Spacer(modifier = Modifier.height(4.dp))
             }
 
-            // Bottom Selected Level Mission Briefing & Launch Bar
+            // Bottom Mission Briefing Console
             SelectedLevelBriefingCard(
                 level = selectedSpec,
                 starsEarned = records.campaignStars[selectedSpec.levelNumber] ?: 0,
@@ -277,8 +252,8 @@ private fun GalaxyPlanetRow(
 ) {
     val nodeBorderColor = when {
         selected -> StarGold
-        unlocked -> stageAccent
-        else -> TextSecondary.copy(alpha = 0.35f)
+        unlocked -> stageAccent.copy(alpha = 0.65f)
+        else -> NeonBorder.copy(alpha = 0.5f)
     }
 
     Box(
@@ -286,18 +261,18 @@ private fun GalaxyPlanetRow(
             .fillMaxWidth()
             .padding(vertical = 2.dp)
     ) {
-        // Star-lane connector behind card
+        // Flight trajectory line
         Canvas(
             modifier = Modifier
                 .matchParentSize()
-                .padding(horizontal = 40.dp)
+                .padding(horizontal = 42.dp)
         ) {
             drawLine(
-                color = if (unlocked) stageAccent.copy(alpha = 0.38f) else TextSecondary.copy(alpha = 0.16f),
+                color = if (unlocked) stageAccent.copy(alpha = 0.30f) else NeonBorder.copy(alpha = 0.35f),
                 start = Offset(size.width * 0.5f, 0f),
                 end = Offset(size.width * 0.5f, size.height),
-                strokeWidth = 3f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                strokeWidth = 2.5f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
             )
         }
 
@@ -305,16 +280,16 @@ private fun GalaxyPlanetRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = if (alignLeft) 0.dp else 28.dp,
-                    end = if (alignLeft) 28.dp else 0.dp
+                    start = if (alignLeft) 0.dp else 22.dp,
+                    end = if (alignLeft) 22.dp else 0.dp
                 )
                 .testTag("campaign_level_${level.levelNumber}")
-                .clip(RoundedCornerShape(18.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .clickable(onClick = onSelect)
                 .minimumInteractiveComponentSize(),
-            shape = RoundedCornerShape(18.dp),
-            color = if (selected) NebulaSurface.copy(alpha = 0.94f) else DeepNavy.copy(alpha = 0.86f),
-            border = BorderStroke(if (selected) 2.dp else 1.dp, nodeBorderColor)
+            shape = RoundedCornerShape(10.dp),
+            color = if (selected) CosmicIndigo else DeepNavy.copy(alpha = 0.90f),
+            border = BorderStroke(if (selected) 1.5.dp else 1.dp, nodeBorderColor)
         ) {
             Row(
                 modifier = Modifier
@@ -322,46 +297,48 @@ private fun GalaxyPlanetRow(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Planet Node Orb
+                // Shaded Planetary Node
                 Box(
-                    modifier = Modifier.size(52.dp),
+                    modifier = Modifier.size(48.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        val r = size.minDimension * 0.42f
-                        if (unlocked) {
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(stageGlow.copy(alpha = 0.45f), Color.Transparent),
-                                    center = center,
-                                    radius = r * 1.45f
-                                ),
-                                radius = r * 1.45f,
-                                center = center
-                            )
-                        }
+                        val r = size.minDimension * 0.40f
                         drawCircle(
-                            brush = Brush.linearGradient(
+                            brush = Brush.radialGradient(
                                 colors = if (unlocked) {
-                                    listOf(stageAccent, stageGlow, DeepNavy)
+                                    listOf(stageAccent, stageGlow, SpaceVoidBlack)
                                 } else {
-                                    listOf(Color(0xFF334155), Color(0xFF0F172A))
-                                }
+                                    listOf(Color(0xFF334155), Color(0xFF0E141F))
+                                },
+                                center = Offset(center.x - r * 0.32f, center.y - r * 0.32f),
+                                radius = r * 1.4f
                             ),
                             radius = r,
                             center = center
                         )
-                        drawCircle(
-                            color = nodeBorderColor,
-                            radius = r,
-                            center = center,
-                            style = Stroke(width = if (selected) 3f else 1.6f)
+                        drawArc(
+                            color = if (unlocked) Color.White.copy(alpha = 0.35f) else Color.Transparent,
+                            startAngle = 155f,
+                            sweepAngle = 120f,
+                            useCenter = false,
+                            topLeft = Offset(center.x - r, center.y - r),
+                            size = androidx.compose.ui.geometry.Size(r * 2f, r * 2f),
+                            style = Stroke(width = 1.6f, cap = StrokeCap.Round)
                         )
+                        if (selected) {
+                            drawCircle(
+                                color = StarGold,
+                                radius = r * 1.18f,
+                                center = center,
+                                style = Stroke(width = 1.8f)
+                            )
+                        }
                     }
                     if (unlocked) {
                         Text(
                             text = "${level.levelNumber}",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = Color.White
                         )
                     } else {
@@ -369,7 +346,7 @@ private fun GalaxyPlanetRow(
                             imageVector = Icons.Default.Lock,
                             contentDescription = null,
                             tint = TextSecondary,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -387,27 +364,26 @@ private fun GalaxyPlanetRow(
                         )
                         if (level.bossKind != null) {
                             Spacer(modifier = Modifier.width(6.dp))
-                            Box(
+                            Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(WarningRed.copy(alpha = 0.22f))
-                                    .border(1.dp, WarningRed.copy(alpha = 0.7f), RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 5.dp, vertical = 2.dp)
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(WarningRed.copy(alpha = 0.16f))
+                                    .border(1.dp, WarningRed.copy(alpha = 0.55f), RoundedCornerShape(4.dp))
+                                    .padding(horizontal = 5.dp, vertical = 1.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Default.Warning,
-                                        contentDescription = null,
-                                        tint = WarningRed,
-                                        modifier = Modifier.size(11.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = if (level.levelNumber == 10) "FINAL" else "BOSS",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                        color = WarningRed
-                                    )
-                                }
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = WarningRed,
+                                    modifier = Modifier.size(10.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = if (level.levelNumber == 10) "FINAL" else "BOSS",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    color = WarningRed
+                                )
                             }
                         }
                     }
@@ -415,7 +391,7 @@ private fun GalaxyPlanetRow(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = level.objectiveText,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                         color = TextSecondary,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -430,8 +406,8 @@ private fun GalaxyPlanetRow(
                             Icon(
                                 imageVector = if (s <= stars) Icons.Default.Star else Icons.Default.StarBorder,
                                 contentDescription = null,
-                                tint = if (s <= stars) StarGold else TextSecondary.copy(alpha = 0.4f),
-                                modifier = Modifier.size(16.dp)
+                                tint = if (s <= stars) StarGold else TextSecondary.copy(alpha = 0.35f),
+                                modifier = Modifier.size(15.dp)
                             )
                         }
                     }
@@ -458,9 +434,9 @@ private fun SelectedLevelBriefingCard(
     val stageAccent = Color(level.stage.accentHex)
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(20.dp),
-        color = DeepNavy.copy(alpha = 0.94f),
-        border = BorderStroke(1.5.dp, if (unlocked) stageAccent else TextSecondary.copy(alpha = 0.4f))
+        shape = RoundedCornerShape(12.dp),
+        color = DeepNavy.copy(alpha = 0.96f),
+        border = BorderStroke(1.dp, if (unlocked) stageAccent.copy(alpha = 0.65f) else NeonBorder)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(
@@ -470,7 +446,7 @@ private fun SelectedLevelBriefingCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "LEVEL ${level.levelNumber}: ${level.name.uppercase()}",
+                        text = "SECTOR ${level.levelNumber}: ${level.name.uppercase()}",
                         style = MaterialTheme.typography.titleMedium,
                         color = stageAccent
                     )
@@ -480,26 +456,18 @@ private fun SelectedLevelBriefingCard(
                         color = TextPrimary
                     )
                 }
-                Row(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(CosmicIndigo)
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "★ ${starsEarned}/3",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = StarGold
-                    )
-                }
+                Text(
+                    text = "★ $starsEarned/3",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = StarGold
+                )
             }
 
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "2★: ${level.twoStarScore} pts  •  3★: ${level.threeStarScore} pts (≤1 hit)  •  Reward: +${level.rewardCoins} C",
+                text = "2★ ${level.twoStarScore} pts  •  3★ ${level.threeStarScore} pts (≤1 hit)  •  +${level.rewardCoins} C",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                color = StarGold.copy(alpha = 0.9f)
+                color = TextSecondary
             )
 
             Spacer(modifier = Modifier.height(10.dp))
